@@ -34,7 +34,7 @@ OUTPUT_RATE = 24_000
 CHUNK_FRAMES = 640  # 40 ms of microphone audio
 MIC_QUEUE_CHUNKS = 8  # at most 320 ms of queued input
 STATE_INTERVAL_SECONDS = 1.0
-LOCAL_SPEECH_END_SECONDS = 0.60
+LOCAL_SPEECH_END_SECONDS = 0.35
 PHYSIOLOGY_MEMORY_SIZE = 10
 MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
 VOICE_NAME = os.getenv("GEMINI_LIVE_VOICE", "Puck")
@@ -115,11 +115,6 @@ class PCMPlayback:
         with self._lock:
             self._chunks.clear()
             self._offset = 0
-
-    def is_active(self):
-        """Return whether any generated audio remains queued for playback."""
-        with self._lock:
-            return bool(self._chunks)
 
     def stop(self):
         self.clear()
@@ -285,8 +280,6 @@ class GeminiLiveEmotionAgent:
         self._send_lock = asyncio.Lock()
         self._model_speaking = False
         self._speech_active = False
-        self._last_model_audio_at = 0.0
-        self._mic_playback_guard_seconds = 0.80
         self._last_state_sent = 0.0
         self._last_state_signature = None
         self._physiology_memory = collections.deque(maxlen=PHYSIOLOGY_MEMORY_SIZE)
@@ -333,7 +326,7 @@ class GeminiLiveEmotionAgent:
                 "realtimeInputConfig": {"automaticActivityDetection": {
                     "disabled": False,
                     "prefixPaddingMs": 20,
-                    "silenceDurationMs": 1000,
+                    "silenceDurationMs": 300,
                 }},
             }
         }
@@ -456,23 +449,18 @@ class GeminiLiveEmotionAgent:
             now = time.monotonic()
             speaking = now - self.microphone.last_speech_at < LOCAL_SPEECH_END_SECONDS
 
-            # During generated playback, microphone audio can contain acoustic
-            # echo. Without echo cancellation we cannot distinguish it reliably
-            # from a barge-in, so suppress it until playback and its short tail
-            # have ended. Users can speak again after the response finishes.
-            playback_guard = (
-                self._model_speaking
-                or self.playback.is_active()
-                or now - self._last_model_audio_at < self._mic_playback_guard_seconds
-            )
-            if playback_guard:
+            # Preserve the previous half-duplex behavior: suppress idle mic
+            # audio during model playback, but continue allowing genuine local
+            # speech to barge in, as in the last known-good interaction.
+            if self._model_speaking and not speaking:
                 self._interaction_telemetry["mic_chunks_suppressed_while_model_speaking"] = (
                     self._interaction_telemetry.get("mic_chunks_suppressed_while_model_speaking", 0) + 1
                 )
-                # Clear speech timestamps caused by the speaker so they cannot
-                # trigger a false new turn after playback ends.
-                self.microphone.last_speech_at = 0.0
                 continue
+            if self._model_speaking and speaking:
+                self._interaction_telemetry["mic_chunks_sent_while_model_speaking"] = (
+                    self._interaction_telemetry.get("mic_chunks_sent_while_model_speaking", 0) + 1
+                )
 
             if speaking and not self._speech_active:
                 self._speech_active = True
@@ -813,7 +801,6 @@ class GeminiLiveEmotionAgent:
                 inline = part.get("inlineData") or {}
                 if inline.get("data"):
                     self._model_speaking = True
-                    self._last_model_audio_at = time.monotonic()
                     if self._first_audio_latency_ms is None and self._speech_started_at is not None:
                         self._first_audio_latency_ms = round(
                             (time.monotonic() - self._speech_started_at) * 1000.0, 1
