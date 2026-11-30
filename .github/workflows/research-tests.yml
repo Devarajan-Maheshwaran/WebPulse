@@ -1,3 +1,4 @@
+# Focused CI gate covers compile, routing helpers, rPPG integrity and experiment metadata.
 name: WebPulse research branch tests
 
 on:
