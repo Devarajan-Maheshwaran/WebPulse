@@ -8,6 +8,7 @@ Saves trained model to: fusion/models/wesad_hrv_classifier.pkl
 Logs metrics to: fusion/WESAD_MODEL_CARD.md
 """
 
+import argparse
 import os
 import sys
 import pickle
@@ -180,10 +181,13 @@ def generate_physiological_wesad_reference_dataset(n_samples=1500):
     return X, y
 
 
-def train_and_save_wesad_classifier(data_dir="data/WESAD", output_model_path="fusion/models/wesad_hrv_classifier.pkl"):
-    """
-    Trains Scikit-Learn Random Forest Classifier and saves model checkpoint.
-    """
+def train_and_save_wesad_classifier(
+    data_dir="data/WESAD",
+    output_model_path="fusion/models/wesad_hrv_classifier.pkl",
+    *,
+    allow_synthetic_reference=False,
+):
+    """Train and save a classifier; synthetic reference data requires explicit opt-in."""
     print("=" * 70)
     print("  WebPulse -- WESAD HRV Stress/Arousal Classifier Training Pipeline")
     print("=" * 70 + "\n")
@@ -194,7 +198,17 @@ def train_and_save_wesad_classifier(data_dir="data/WESAD", output_model_path="fu
 
     is_synthetic = False
     if X is None or len(X) == 0:
-        print("[WESAD Trainer] Raw WESAD dataset pickle files not found in 'data/WESAD/'.")
+        if not allow_synthetic_reference:
+            raise FileNotFoundError(
+                f"No WESAD subject files were found in {data_dir!r}. "
+                "Refusing to train on synthetic population-reference data by default. "
+                "Pass allow_synthetic_reference=True only for an explicitly labelled "
+                "development-only reference model."
+            )
+        print(
+            "[WESAD Trainer WARNING] Explicit synthetic population-reference "
+            "training requested; this is not a WESAD-trained model."
+        )
         X, y = generate_physiological_wesad_reference_dataset(n_samples=1500)
         is_synthetic = True
 
@@ -218,8 +232,25 @@ def train_and_save_wesad_classifier(data_dir="data/WESAD", output_model_path="fu
     print(f"[WESAD Trainer SUCCESS] Test Set Accuracy: {acc * 100:.2f}% | Macro F1 Score: {f1:.4f}\n")
 
     # Save model & scaler artifact
+    data_source = (
+        "synthetic_population_reference"
+        if is_synthetic else "wesad_wearable_subject_files"
+    )
+    artifact_metadata = {
+        "data_source": data_source,
+        "is_synthetic": is_synthetic,
+        "feature_names": ["rmssd_ms", "sdnn_ms", "mean_hr_bpm"],
+        "evaluation_protocol": "random_window_split_not_subject_independent",
+        "random_state": 42,
+    }
     with open(output_model_path, "wb") as f:
-        pickle.dump({"model": model, "scaler": scaler, "accuracy": acc, "f1_score": f1}, f)
+        pickle.dump({
+            "model": model,
+            "scaler": scaler,
+            "accuracy": acc,
+            "f1_score": f1,
+            **artifact_metadata,
+        }, f)
 
     print(f"[WESAD Trainer] Model checkpoint saved to: {output_model_path}")
 
@@ -230,9 +261,11 @@ def train_and_save_wesad_classifier(data_dir="data/WESAD", output_model_path="fu
 - **Classifier**: Scikit-Learn `RandomForestClassifier` (n_estimators=60, max_depth=6)
 - **Input Features**: `[RMSSD (ms), SDNN (ms), Mean HR (BPM)]`
 - **Output Classes**: `0: CALM`, `1: NORMAL/AMUSED`, `2: STRESSED`
-- **Data Source**: {"WESAD Population Reference Model" if is_synthetic else "WESAD Wearable Dataset"}
+- **Data Source**: {data_source}
+- **Synthetic Reference Data**: {is_synthetic}
+- **Evaluation Protocol**: Random window split; not subject-independent
 
-## Evaluation Metrics (Held-Out Test Split)
+## Evaluation Metrics (Exploratory Held-Out Window Split)
 - **Accuracy**: {acc * 100:.2f}%
 - **Macro F1 Score**: {f1:.4f}
 - **Artifact Path**: `fusion/models/wesad_hrv_classifier.pkl`
@@ -247,4 +280,23 @@ def train_and_save_wesad_classifier(data_dir="data/WESAD", output_model_path="fu
 
 
 if __name__ == "__main__":
-    train_and_save_wesad_classifier()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", default="data/WESAD")
+    parser.add_argument(
+        "--output-model-path",
+        default="fusion/models/wesad_hrv_classifier.pkl",
+    )
+    parser.add_argument(
+        "--allow-synthetic-reference",
+        action="store_true",
+        help=(
+            "Allow explicitly labelled synthetic population-reference training. "
+            "This is not a substitute for WESAD subject data."
+        ),
+    )
+    args = parser.parse_args()
+    train_and_save_wesad_classifier(
+        data_dir=args.data_dir,
+        output_model_path=args.output_model_path,
+        allow_synthetic_reference=args.allow_synthetic_reference,
+    )
