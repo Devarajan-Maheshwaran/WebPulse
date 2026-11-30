@@ -276,6 +276,12 @@ def collect_records(session_dir, review_labels=None):
             effective_metadata = dict(experiment_metadata)
             effective_metadata.update(metadata)
             status = _completion_status(record, effective_metadata)
+            answer_summary = (
+                metadata.get("answer_time_raw_signal_summary")
+                or record.get("raw_signal_summary")
+                or {}
+            )
+            answer_snapshot = metadata.get("answer_time_evidence_snapshot") or {}
             rows.append({
                 "session_id": session_id,
                 "turn_index": turn_index,
@@ -315,6 +321,17 @@ def collect_records(session_dir, review_labels=None):
                     metadata.get("roi_count")
                     or (metadata.get("answer_time_evidence_snapshot") or {}).get("roi_count")
                 ),
+                "detected_user_task": metadata.get("detected_user_task"),
+                "wesad_stress_label": answer_snapshot.get(
+                    "stress_state", answer_summary.get("wesad_stress_label")
+                ),
+                "stress_estimate_available": answer_summary.get("stress_estimate_available"),
+                "stress_classifier_source": answer_summary.get("stress_classifier_source"),
+                "stress_classifier_confidence": answer_summary.get("stress_classifier_confidence"),
+                "arousal_score_5": answer_summary.get("arousal_score_5"),
+                "voice_valence": answer_summary.get("voice_valence"),
+                "voice_valence_available": answer_summary.get("voice_valence_available"),
+                "affect_signal_pattern": answer_summary.get("affect_signal_pattern"),
                 "selected_skill": metadata.get("selected_skill"),
                 "selected_skill_source": metadata.get("selected_skill_source"),
                 "skill_compacted": _bool_or_none(metadata.get("skill_compacted")),
