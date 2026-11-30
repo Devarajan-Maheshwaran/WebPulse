@@ -282,6 +282,7 @@ def collect_records(session_dir, review_labels=None):
                 "replay_source_capture_timestamp": metadata.get("replay_source_capture_timestamp"),
                 "replay_source_backend": metadata.get("replay_source_backend"),
                 "replay_source_execution_provider": metadata.get("replay_source_execution_provider"),
+                "replay_source_evidence_age_seconds": metadata.get("replay_source_evidence_age_seconds"),
                 "evidence_timestamp_unix": (
                     metadata.get("evidence_timestamp_unix")
                     or (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_timestamp_unix")
