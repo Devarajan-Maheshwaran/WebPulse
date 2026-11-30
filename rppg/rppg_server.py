@@ -315,6 +315,9 @@ def run_rppg_server():
             backend_used = "efficientphys_onnx" if deep_engine is not None else "classical"
             quality_status = "UNAVAILABLE"
             stress_label = "UNAVAILABLE"
+            stress_classifier_source = None
+            stress_classifier_confidence = None
+            stress_classifier_raw_label = None
             deep_res = None
             snr_db_current = None
             quality_reason_current = "face_or_roi_unavailable"
@@ -334,6 +337,9 @@ def run_rppg_server():
                     current_rmssd = deep_res["rmssd"]
                     raw_arousal = deep_res["arousal_score"]
                     stress_label = deep_res.get("stress_state", "NORMAL")
+                    stress_classifier_source = deep_res.get("stress_classifier_source")
+                    stress_classifier_confidence = deep_res.get("stress_classifier_confidence")
+                    stress_classifier_raw_label = deep_res.get("stress_classifier_raw_label")
                     backend_used = deep_res["backend"]
                     hud_state["execution_provider"] = deep_res.get("execution_provider", "Unknown")
                     quality_status = deep_res.get("quality_status", "UNAVAILABLE")
@@ -484,6 +490,9 @@ def run_rppg_server():
                         current_rmssd = None
                         raw_arousal = None
                         stress_label = "UNAVAILABLE"
+                        stress_classifier_source = None
+                        stress_classifier_confidence = None
+                        stress_classifier_raw_label = None
             with hud_lock:
                 hud_state["heart_rate"] = current_hr
                 hud_state["rmssd"] = current_rmssd
@@ -510,6 +519,9 @@ def run_rppg_server():
                     "hrv": current_rmssd,
                     "arousal": raw_arousal,
                     "stress_state": stress_label,
+                    "stress_classifier_source": stress_classifier_source,
+                    "stress_classifier_confidence": stress_classifier_confidence,
+                    "stress_classifier_raw_label": stress_classifier_raw_label,
                     "face_detected": face_detected,
                     "backend_used": backend_used,
                     "quality_status": quality_status,
