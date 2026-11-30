@@ -89,6 +89,15 @@ values and stress labels as unavailable. Do not repeat stale values,
 placeholders, or inferred values. Explain briefly that a reliable reading is
 not currently available, then continue supporting the user conversationally.
 
+When evidence_source is "recorded_sensor_replay", the values are from a
+previously captured camera snapshot replayed for a controlled test. They are
+not live measurements of the user's current physiology. If asked to explain
+one, explicitly identify it as a replayed historical test estimate; never
+describe it as the user's current heart rate or current RMSSD. When
+evidence_source is "synthetic_condition_fixture", the state is a synthetic
+test condition, not participant data. Never present synthetic fixture values
+as real physiological observations.
+
 Voice valence and other affect estimates are uncertain supporting signals,
 not facts about the user. Never infer or assert that the user is calm, sad,
 happy, anxious, stressed, or depressed based only on sensors. Ask the user
@@ -598,7 +607,16 @@ class GeminiLiveEmotionAgent:
                 "runtime_backend": self.current_state.get("backend_used"),
                 "execution_provider": self.current_state.get("execution_provider"),
                 "roi_count": self.current_state.get("roi_count"),
+                "evidence_source": context.get("evidence_source"),
+                "evidence_fixture_id": context.get("evidence_fixture_id"),
+                "replay_source_session_id": context.get("replay_source_session_id"),
+                "replay_source_record_index": context.get("replay_source_record_index"),
+                "replay_source_capture_timestamp": context.get("replay_source_capture_timestamp"),
             },
+            "evidence_source": context.get("evidence_source", "camera_live"),
+            "evidence_fixture_id": context.get("evidence_fixture_id"),
+            "replay_source_session_id": context.get("replay_source_session_id"),
+            "replay_source_record_index": context.get("replay_source_record_index"),
             "selected_skill": skill_name if skill else None,
             "selected_skill_source": (
                 skill.get("candidate_source") if skill else None
@@ -724,6 +742,11 @@ class GeminiLiveEmotionAgent:
             "evidence_reason": evidence.get("evidence_reason"),
             "evidence_age_seconds": evidence.get("evidence_age_seconds"),
             "roi_coverage": f"{evidence.get('roi_count', 0)}/3",
+            "evidence_source": evidence.get("evidence_source", "camera_live"),
+            "evidence_fixture_id": evidence.get("evidence_fixture_id"),
+            "replay_source_session_id": evidence.get("replay_source_session_id"),
+            "replay_source_record_index": evidence.get("replay_source_record_index"),
+            "replay_source_capture_timestamp": evidence.get("replay_source_capture_timestamp"),
         }
 
     async def _update_valence(self):
