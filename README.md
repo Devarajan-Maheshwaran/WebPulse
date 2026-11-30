@@ -26,8 +26,9 @@ Research prototype only; not a medical device or diagnostic system.
 
 The research branch adds a deterministic four-state rPPG evidence gate,
 freshness-aware physiology context, auditable procedural skills, and
-interaction cost/latency instrumentation. It also defines a controlled
-agent ablation protocol. These are implementation and evaluation tools;
+interaction cost/latency instrumentation. It also includes a controlled
+sensor-state replay harness so agent ablations can use matched sensor inputs
+without keeping the live camera process running. These are implementation and evaluation tools;
 the measured A/B/C/D results are not yet claimed.
 
 - [Research implementation audit](docs/RESEARCH_AUDIT.md)
