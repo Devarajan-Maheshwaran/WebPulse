@@ -124,7 +124,7 @@ $env:WEBPULSE_SKILL_MODE="none"
 $env:WEBPULSE_SCENARIO_ID="ordinary_support"
 $env:WEBPULSE_REPETITION="1"
 $env:WEBPULSE_RUN_ORDER="1"
-$env:WEBPULSE_PROMPT_VERSION="wellness_prompt_v2_replay_aware"
+$env:WEBPULSE_PROMPT_VERSION="wellness_prompt_v3_audio_guard"
 python app.py
 ```
 
@@ -169,6 +169,18 @@ The replay harness controls agent input states; it does not benchmark the
 camera model. Complete one separate live-camera smoke test before the replay
 ablation and preserve its logs separately.
 
+
+The Live audio controller uses deliberate half-duplex playback: microphone
+chunks are drained but not forwarded while Gemini is generating audio, while
+playback remains queued, or during a 0.8-second acoustic tail. This disables
+barge-in for stability. The local speech-end context dispatch retains the
+previous 180 ms threshold against the server's 300 ms automatic endpointing;
+if generation/playback has already started, the update is suppressed and
+logged rather than sent into the active response. For the `both` policy,
+those runs are treatment-invalid and must not be counted as completed
+both-edge observations. The prompt defaults to English unless another
+language is clearly and consistently spoken; ambiguous fragments trigger a
+clarification rather than a language switch.
 
 ## Final pilot protocol: 84 interactions
 
