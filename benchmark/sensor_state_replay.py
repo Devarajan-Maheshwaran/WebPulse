@@ -63,6 +63,20 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
     metadata = record.get("interaction_metadata") or {}
     experiment = session.get("experiment_metadata") or {}
     snapshot = metadata.get("answer_time_evidence_snapshot") or {}
+
+    # A seed must be a completed, answered camera interaction whose context
+    # was actually submitted—not a partial transcript or an uncommitted state.
+    if metadata.get("context_dispatch_committed") is not True:
+        raise ValueError("Selected record does not document a committed context dispatch.")
+    try:
+        complete_events = int(metadata.get("server_turn_complete_events") or 0)
+        interrupted_events = int(metadata.get("server_interrupted_events") or 0)
+    except (TypeError, ValueError):
+        complete_events, interrupted_events = 0, 1
+    if complete_events < 1 or interrupted_events > 0:
+        raise ValueError("Selected record is incomplete or contains a server interruption.")
+    if not str(record.get("transcript") or "").strip() or not str(record.get("llm_response") or "").strip():
+        raise ValueError("Selected record must contain a non-empty input and response transcript.")
     summary = metadata.get("answer_time_raw_signal_summary") or record.get("raw_signal_summary") or {}
     diagnostics = metadata.get("answer_time_rppg_diagnostics") or {}
 
@@ -105,13 +119,10 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
             f"Selected record must document all 3 ROIs; found {roi_count!r}."
         )
 
-    backend = (
-        diagnostics.get("runtime_backend")
-        or metadata.get("rppg_backend_actual")
-        or experiment.get("rppg_backend")
-        or "unknown"
-    )
-    if "replay" in str(backend).lower():
+    backend = diagnostics.get("runtime_backend") or metadata.get("rppg_backend_actual")
+    if not backend:
+        raise ValueError("Selected record does not document the actual runtime backend.")
+    if "replay" in str(backend).lower() or "fixture" in str(backend).lower():
         raise ValueError("Refusing to use an already replayed record as a live source.")
 
     now_unix = time.time() if now_unix is None else float(now_unix)
