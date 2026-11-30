@@ -7,7 +7,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python" />
   <img src="https://img.shields.io/badge/EfficientPhys-ONNX-7F52FF" alt="EfficientPhys ONNX" />
-  <img src="https://img.shields.io/badge/DirectML-GPU-0078D4?logo=amd&logoColor=white" alt="DirectML GPU" />
+  <img src="https://img.shields.io/badge/ONNX_Runtime-DirectML_or_CPU-0078D4" alt="ONNX Runtime DirectML or CPU" />
   <img src="https://img.shields.io/badge/WESAD-HRV%20classifier-2EA44F" alt="WESAD classifier" />
   <img src="https://img.shields.io/badge/Gemini-Live%20audio-4285F4?logo=google&logoColor=white" alt="Gemini Live" />
   <img src="https://img.shields.io/badge/ROI-forehead%20%2B%202%20cheeks-111827" alt="Three facial regions" />
@@ -90,7 +90,7 @@ The runtime is split into three local processes:
 4. The fused pulse produces HR, peak-based RMSSD, arousal, and signal quality.
 5. The WESAD HRV classifier produces `CALM`, `NORMAL`, or `STRESSED`.
 
-Partial coverage continues with the available regions and is marked `WEAK_SIGNAL`. With no usable region, the system reports `NO_VALID_ROI` instead of inventing a new physiological estimate.
+The EfficientPhys deep path requires all three facial regions for a `GOOD` result. Partial ROI coverage is labelled `WEAK_SIGNAL`; loss of all usable regions is `UNAVAILABLE`. The classical fallback has different processing behavior, so record the backend actually used for every trial. Neither status nor the SNR threshold establishes clinical measurement accuracy.
 
 ## Scored context and temporary memory
 
@@ -190,7 +190,7 @@ Complete the local three-process smoke test before collecting ablation data.
 
 ## Limitations
 
-Lighting, motion, exposure, glasses reflections, landmark errors, skin visibility, and individual physiology affect rPPG quality. RMSSD is meaningful only when the fused pulse has reliable peaks. The WESAD classifier may require recalibration for a new population, task, camera, and environment.
+Lighting, motion, exposure, glasses reflections, landmark errors, skin visibility, and individual physiology affect rPPG quality. The current FFT heart-rate estimator searches 50–120 BPM; estimates near its upper boundary require special scrutiny and may reflect a search-limit artifact. Camera-derived RMSSD is pulse-rate variability (PRV), not ECG-validated HRV. The WESAD-related classifier is inherited, has not been freshly evaluated with subject-independent camera-PRV data, and may require recalibration for a new population, task, camera, and environment.
 
 For a research submission, report ROI coverage, signal exclusions, HR error against a reference sensor, latency, and subject-independent WESAD evaluation.
 
