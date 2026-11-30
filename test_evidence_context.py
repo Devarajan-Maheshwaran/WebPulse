@@ -102,7 +102,7 @@ class TestEvidenceContext(unittest.TestCase):
         self.assertEqual(result["stress_state"], "NORMAL")
         self.assertEqual(result["stress_classifier_source"], "wesad_rf")
         self.assertEqual(result["stress_classifier_confidence"], 0.72)
-        self.assertEqual(result["stress_confidence_semantics"], "model_probability")
+        self.assertEqual(result["stress_confidence_semantics"], "raw_classifier_probability")
         self.assertTrue(result["stress_estimate_available"])
 
     def test_threshold_fallback_has_no_claimed_model_confidence(self):
