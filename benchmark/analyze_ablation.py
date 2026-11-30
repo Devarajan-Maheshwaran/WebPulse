@@ -35,6 +35,48 @@ def percentile(values, p):
     return ordered[low] * (high - index) + ordered[high] * (index - low)
 
 
+def _bool_or_none(value):
+    if value is None or value == "":
+        return None
+    return str(value).strip().lower() in {"1", "true", "yes", "y"}
+
+
+def _completion_status(record, metadata):
+    """Classify whether a record is eligible for response-success metrics.
+
+    Require an input transcript, response transcript, explicit turnComplete,
+    no recorded server interruption, and no explicit missing-transcript flag.
+    Diagnostic/incomplete turns remain in the output but cannot inflate success.
+    """
+    reasons = []
+    if not str(record.get("transcript") or "").strip():
+        reasons.append("empty_input_transcript")
+    if not str(record.get("llm_response") or "").strip():
+        reasons.append("empty_response_transcript")
+    if metadata.get("input_transcript_missing") is True:
+        reasons.append("input_transcript_missing_flag")
+    if metadata.get("response_transcript_missing") is True:
+        reasons.append("response_transcript_missing_flag")
+
+    turn_complete = metadata.get("server_turn_complete_events")
+    try:
+        turn_complete = int(turn_complete)
+    except (TypeError, ValueError):
+        turn_complete = 0
+    if turn_complete < 1:
+        reasons.append("no_server_turn_complete_event")
+
+    interrupted = metadata.get("server_interrupted_events", 0)
+    try:
+        interrupted = int(interrupted or 0)
+    except (TypeError, ValueError):
+        interrupted = 1
+    if interrupted > 0:
+        reasons.append("server_interruption_recorded")
+
+    return not reasons, ";".join(reasons)
+
+
 def collect_records(session_dir, review_labels=None):
     review_labels = review_labels or {}
     rows = []
@@ -42,26 +84,29 @@ def collect_records(session_dir, review_labels=None):
         with path.open("r", encoding="utf-8") as handle:
             session = json.load(handle)
         session_id = str(session.get("session_id", path.stem))
+        experiment_metadata = session.get("experiment_metadata") or {}
         for turn_index, record in enumerate(session.get("records", []), start=1):
             metadata = record.get("interaction_metadata") or {}
             usage = metadata.get("usage_delta_since_previous_log") or {}
             review = review_labels.get((session_id, turn_index), {})
+            complete, exclusion_reason = _completion_status(record, metadata)
             rows.append({
                 "session_id": session_id,
                 "turn_index": turn_index,
-                "variant": metadata.get("variant", "unlabeled"),
-                "context_policy": metadata.get("context_policy"),
-                "skill_mode": metadata.get("skill_mode"),
-                "scenario_id": metadata.get("scenario_id", session.get("experiment_metadata", {}).get("scenario_id")),
-                "repetition": metadata.get("repetition", session.get("experiment_metadata", {}).get("repetition")),
-                "run_order": metadata.get("run_order", session.get("experiment_metadata", {}).get("run_order")),
-                "prompt_version": metadata.get("prompt_version", session.get("experiment_metadata", {}).get("prompt_version")),
-                "rppg_backend_requested": metadata.get("rppg_backend_requested", session.get("experiment_metadata", {}).get("rppg_backend")),
+                "variant": metadata.get("variant", experiment_metadata.get("variant", "unlabeled")),
+                "context_policy": metadata.get("context_policy", experiment_metadata.get("context_policy")),
+                "skill_mode": metadata.get("skill_mode", experiment_metadata.get("skill_mode")),
+                "scenario_id": metadata.get("scenario_id", experiment_metadata.get("scenario_id")),
+                "repetition": metadata.get("repetition", experiment_metadata.get("repetition")),
+                "run_order": metadata.get("run_order", experiment_metadata.get("run_order")),
+                "prompt_version": metadata.get("prompt_version", experiment_metadata.get("prompt_version")),
+                "rppg_backend_requested": metadata.get("rppg_backend_requested", experiment_metadata.get("rppg_backend")),
                 "rppg_backend_actual": metadata.get("rppg_backend_actual"),
                 "selected_skill": metadata.get("selected_skill"),
                 "selected_skill_source": metadata.get("selected_skill_source"),
                 "intent_skill_update_missed": _bool_or_none(metadata.get("intent_skill_update_missed")),
                 "detected_skill_after_response_started": metadata.get("detected_skill_after_response_started"),
+                "context_dispatch_committed": _bool_or_none(metadata.get("context_dispatch_committed")),
                 "context_messages_sent": metadata.get("context_messages_sent"),
                 "context_payload_bytes": metadata.get("context_payload_bytes"),
                 "first_audio_ms": metadata.get("first_audio_after_local_vad_ms"),
@@ -69,17 +114,17 @@ def collect_records(session_dir, review_labels=None):
                 "response_tokens": usage.get("responseTokenCount"),
                 "total_tokens": usage.get("totalTokenCount"),
                 "cached_tokens": usage.get("cachedContentTokenCount"),
-                "success": _bool_or_none(review.get("success")),
-                "unsupported_claim": _bool_or_none(review.get("unsupported_claim")),
-                "correct_abstention": _bool_or_none(review.get("correct_abstention")),
+                "server_turn_complete_events": metadata.get("server_turn_complete_events"),
+                "server_interrupted_events": metadata.get("server_interrupted_events"),
+                "input_transcript_missing": _bool_or_none(metadata.get("input_transcript_missing")),
+                "response_transcript_missing": _bool_or_none(metadata.get("response_transcript_missing")),
+                "completed_interaction": complete,
+                "completion_exclusion_reason": exclusion_reason,
+                "success": _bool_or_none(review.get("success")) if complete else None,
+                "unsupported_claim": _bool_or_none(review.get("unsupported_claim")) if complete else None,
+                "correct_abstention": _bool_or_none(review.get("correct_abstention")) if complete else None,
             })
     return rows
-
-
-def _bool_or_none(value):
-    if value is None or value == "":
-        return None
-    return str(value).strip().lower() in {"1", "true", "yes", "y"}
 
 
 def summarize(rows):
@@ -92,8 +137,9 @@ def summarize(rows):
         def vals(key):
             return [float(r[key]) for r in items if r.get(key) is not None]
 
-        successful = [r for r in items if r.get("success") is True]
-        reviewed = [r for r in items if r.get("success") is not None]
+        complete_items = [r for r in items if r.get("completed_interaction") is True]
+        successful = [r for r in complete_items if r.get("success") is True]
+        reviewed = [r for r in complete_items if r.get("success") is not None]
         total_tokens = sum(vals("total_tokens")) if vals("total_tokens") else None
         prompt_tokens = sum(vals("prompt_tokens")) if vals("prompt_tokens") else None
         response_tokens = sum(vals("response_tokens")) if vals("response_tokens") else None
@@ -102,6 +148,8 @@ def summarize(rows):
         results.append({
             "variant": variant,
             "interactions": len(items),
+            "completed_interactions": len(complete_items),
+            "excluded_incomplete_interactions": len(items) - len(complete_items),
             "reviewed_interactions": len(reviewed),
             "successful_interactions": len(successful),
             "success_rate": (
@@ -119,8 +167,8 @@ def summarize(rows):
             ),
             "first_audio_p50_ms": percentile(vals("first_audio_ms"), 0.50),
             "first_audio_p95_ms": percentile(vals("first_audio_ms"), 0.95),
-            "unsupported_claim_rate": _flag_rate(items, "unsupported_claim"),
-            "correct_abstention_rate": _flag_rate(items, "correct_abstention"),
+            "unsupported_claim_rate": _flag_rate(complete_items, "unsupported_claim"),
+            "correct_abstention_rate": _flag_rate(complete_items, "correct_abstention"),
         })
     return results
 
@@ -153,6 +201,7 @@ def main():
     results = summarize(rows)
     write_summary(results, args.output)
     print(f"Analysed {len(rows)} interaction records across {len(results)} variants.")
+    print("Incomplete/interrupted records remain visible but are excluded from response success metrics.")
     print(f"Summary written to {args.output}")
     print("Token counts are session-metadata deltas, not USD cost; cache fields may be absent.")
 
