@@ -19,6 +19,7 @@ class TestAblationAnalyzer(unittest.TestCase):
                 "session_id": session_id,
                 "experiment_metadata": {
                     "scenario_id": "hr_good",
+                    "sensor_feed_mode": "replay",
                     "repetition": "2",
                     "run_order": "5",
                     "prompt_version": "wellness_prompt_v2_replay_aware",
@@ -100,6 +101,7 @@ class TestAblationAnalyzer(unittest.TestCase):
                     "context_policy": "both",
                     "skill_mode": "none",
                     "scenario_id": "ordinary_support",
+                    "sensor_feed_mode": "replay",
                 },
                 "records": [
                     {
@@ -202,6 +204,7 @@ class TestAblationAnalyzer(unittest.TestCase):
                     "context_policy": "edge_delta",
                     "skill_mode": "validated",
                     "scenario_id": "hr_good",
+                    "sensor_feed_mode": "replay",
                 },
                 "records": [{
                     "transcript": "Can you tell me my heart rate?",
@@ -248,6 +251,7 @@ class TestAblationAnalyzer(unittest.TestCase):
                     "context_policy": "both",
                     "skill_mode": "none",
                     "scenario_id": "vitals_weak",
+                    "sensor_feed_mode": "replay",
                 },
                 "records": [{
                     "transcript": "Can you tell me my heart rate?",
