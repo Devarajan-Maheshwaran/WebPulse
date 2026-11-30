@@ -7,7 +7,7 @@ RESEARCH REFERENCES:
 """
 
 import unittest
-from fusion.emotion import EmotionFuser, fuse_emotions
+from fusion.emotion import EmotionFuser, StressStateSmoother, fuse_emotions
 
 
 class TestEmotionFusion(unittest.TestCase):
@@ -34,6 +34,15 @@ class TestEmotionFusion(unittest.TestCase):
         """Low arousal (0.15) + Negative valence (-0.4) -> calm-negative."""
         res = self.fuser.fuse(arousal_score=0.15, valence_score=-0.4)
         self.assertEqual(res["label"], "calm-negative")
+
+    def test_stress_smoother_reset_discards_previous_segment(self):
+        smoother = StressStateSmoother()
+        smoother.update("STRESSED", 0.9)
+        smoother.update("STRESSED", 0.8)
+        smoother.reset()
+        state, arousal = smoother.update("CALM", 0.2)
+        self.assertEqual(state, "CALM")
+        self.assertAlmostEqual(arousal, 0.2)
 
     def test_stress_labels_integration(self):
         """Verify discrete stress label outputs for high vs low HRV RMSSD values."""
