@@ -230,6 +230,7 @@ class DeepRPPGEngine:
         signal = np.asarray(self.bvp_buffer, dtype=np.float64)
         required_samples = int(self.fps * 4)
         if len(signal) < required_samples:
+            self._reset_temporal_state()
             return self._result(
                 "CALIBRATING", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", roi_names=list(usable),
@@ -238,6 +239,7 @@ class DeepRPPGEngine:
 
         if (self._last_signal_update is None
                 or now - self._last_signal_update > self.max_signal_age_seconds):
+            self._reset_temporal_state()
             return self._result(
                 "WEAK_SIGNAL", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", roi_names=list(usable),
@@ -246,6 +248,7 @@ class DeepRPPGEngine:
 
         if (quality_meta.get("is_low_light")
                 and float(quality_meta.get("mean_brightness", 0.0)) < 24.0):
+            self._reset_temporal_state()
             return self._result(
                 "WEAK_SIGNAL", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", roi_names=list(usable),
@@ -271,6 +274,7 @@ class DeepRPPGEngine:
             minimum_snr_db=min_snr_db,
         )
         if decision.status != "GOOD":
+            self._reset_temporal_state()
             return self._result(
                 decision.status, quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", snr_db=snr_db,
@@ -279,6 +283,7 @@ class DeepRPPGEngine:
 
         raw_hr = estimate_heart_rate_fft(signal, self.fps)
         if raw_hr is None:
+            self._reset_temporal_state()
             return self._result(
                 "WEAK_SIGNAL", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", snr_db=snr_db,
@@ -313,6 +318,11 @@ class DeepRPPGEngine:
                     prediction.get("arousal_score", map_hrv_to_arousal(rmssd)),
                 )
                 arousal = self.arousal_smoother.update(temporal_arousal)
+        else:
+            # A good HR estimate does not imply enough valid peaks for HRV.
+            # Do not retain a previous segment's stress/arousal classification.
+            self.stress_smoother.reset()
+            self.arousal_smoother.reset()
 
         return self._result(
             "GOOD", quality_meta, confidence_low=False, hr=hr,
