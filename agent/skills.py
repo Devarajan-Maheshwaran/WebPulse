@@ -341,3 +341,15 @@ def render_skill(skill):
         lines.append("OPTIONAL REFERENCES")
         lines.extend(f"- {reference}" for reference in references)
     return "\n".join(lines)
+
+
+def skill_routing_enabled(skill_mode):
+    """Whether this ablation variant is allowed to attach a procedural skill."""
+    return str(skill_mode or "none").strip().lower() != "none"
+
+
+def skill_context_fields(skill_mode, skill_name):
+    """Return model-facing routing metadata only when a skill is enabled."""
+    if not skill_routing_enabled(skill_mode):
+        return {}
+    return {"selected_skill": skill_name}
