@@ -15,9 +15,9 @@
 
 WebPulse is a local HCI prototype for:
 
-- **Contactless HR/HRV:** estimates pulse and variability from forehead and bilateral-cheek ROIs.
-- **Affective inference:** combines EfficientPhys features with WESAD stress classification.
-- **Gemini Live context:** converts physiology into bounded 1-to-5 scores before interaction.
+- **Contactless pulse estimation:** estimates heart rate and pulse-rate variability (PRV) from forehead and bilateral-cheek ROIs.
+- **Experimental physiological context:** derives features from camera pulse peaks and passes them through an inherited WESAD-related classifier; these outputs are not ground-truth emotion labels.
+- **Gemini Live context:** shares bounded physiological context only when evidence passes the software gate; otherwise measurements are suppressed.
 - **Local voice loop:** streams microphone audio and plays responses without a separate cloud audio service.
 
 Research prototype only; not a medical device or diagnostic system.
