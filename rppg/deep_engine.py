@@ -306,7 +306,13 @@ class DeepRPPGEngine:
             )
             if prediction.get("stress_state") != "UNAVAILABLE":
                 stress_prediction_source = prediction.get("source")
-                stress_prediction_confidence = prediction.get("confidence")
+                # Only the trained classifier emits a probability. The
+                # threshold fallback's historical 0.85 constant is not a
+                # calibrated confidence estimate and must not be shown as one.
+                stress_prediction_confidence = (
+                    prediction.get("confidence")
+                    if prediction.get("source") == "wesad_rf" else None
+                )
                 stress_prediction_raw_label = prediction.get("stress_state")
                 stress, temporal_arousal = self.stress_smoother.update(
                     prediction.get("stress_state", "UNAVAILABLE"),
