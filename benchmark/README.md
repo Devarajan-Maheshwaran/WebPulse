@@ -128,7 +128,7 @@ $env:WEBPULSE_SKILL_MODE="none"
 $env:WEBPULSE_SCENARIO_ID="ordinary_support"
 $env:WEBPULSE_REPETITION="1"
 $env:WEBPULSE_RUN_ORDER="1"
-$env:WEBPULSE_PROMPT_VERSION="wellness_prompt_v3_audio_guard"
+$env:WEBPULSE_PROMPT_VERSION="wellness_prompt_v4_calibrated_affect"
 python app.py
 ```
 
@@ -185,7 +185,45 @@ those runs are treatment-invalid and must not be counted as completed
 both-edge observations. The prompt defaults to English unless another
 language is clearly and consistently spoken; ambiguous fragments trigger a
 clarification rather than a language switch. The prompt version is
-`wellness_prompt_v3_audio_guard`.
+`wellness_prompt_v4_calibrated_affect`.
+
+## Calibrated stress, affect, and task interpretation (prompt v4)
+
+The Live agent distinguishes five user tasks: HR measurement, pulse-variability
+explanation, experimental physiological stress assessment, affect-signal
+interpretation, and emotional support/general conversation. The task router
+is transcript-based; a truncated transcript can still be ambiguous. When the
+Live transcription arrives too late for safe skill routing, the turn is logged
+as a late skill-route miss for skill-enabled variants rather than sending
+context into an already-generating response.
+
+When GOOD biometric evidence and a provenance-qualified classifier output are
+available, WebPulse can report the temporally smoothed `CALM`, `NORMAL`, or
+`STRESSED` physiological proxy. It identifies whether this came from the
+WESAD-trained HRV classifier (`wesad_rf`) or the RMSSD threshold fallback
+(`rmssd_threshold_fallback`). Only the raw trained-classifier probability is
+exposed as confidence; the fallback's fixed historical constant is not
+reported as a probability. The latest raw classifier label and the smoothed
+label remain separate fields.
+
+The user’s own description remains the primary evidence of their subjective
+feelings. Sensor-derived stress is a physiological proxy, not a psychological
+diagnosis. Camera-derived PRV is not ECG-validated HRV; applying a WESAD-trained
+model to camera PRV is a cross-modality transfer that has not been validated
+for this application. The inherited model card cannot be claimed as a new
+WebPulse result.
+
+Voice valence is a heuristic pitch-and-energy cue, not semantic emotion
+recognition. It is captured only from microphone chunks accepted while user
+speech is detected and Gemini playback is idle. It has its own freshness flag
+and can be available independently from a weak biometric state. Missing or
+stale voice valence is null—not a neutral score. The agent describes voice
+tone and physiological arousal separately and does not infer a definitive
+emotion or mood from either.
+
+The prompt version is `wellness_prompt_v4_calibrated_affect`. Keep it fixed
+across all seven ablation variants; compare variants using the same system
+prompt and context fields.
 
 ## Final pilot protocol: 84 interactions
 
