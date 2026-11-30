@@ -96,6 +96,9 @@ class TestSensorStateReplay(unittest.TestCase):
             self.assertEqual(state["heart_rate"], 72.5)
             self.assertEqual(state["hrv"], 38.0)
             self.assertEqual(state["roi_count"], 3)
+            self.assertEqual(state["backend_used"], "sensor_replay")
+            self.assertEqual(state["replay_source_backend"], "efficientphys_onnx")
+            self.assertIsNone(state["execution_provider"])
             self.assertEqual(state["evidence_source"], "recorded_sensor_replay")
             self.assertEqual(state["replay_source_session_id"], "camera_capture_test")
             self.assertEqual(
