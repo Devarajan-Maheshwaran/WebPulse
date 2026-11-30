@@ -142,11 +142,20 @@ class TestSkillGates(unittest.TestCase):
             result["failures"],
         )
 
-    def test_validated_builtin_is_labeled_developer_fallback_without_candidate(self):
+    def test_validated_mode_loads_checked_in_offline_candidate(self):
+        from pathlib import Path
+
+        candidate_path = (
+            Path(__file__).parent / "agent" / "skill_candidates"
+            / "weak_signal_response.json"
+        )
+        self.assertTrue(candidate_path.is_file())
+
         skill = get_active_skill("weak_signal_response", mode="validated")
         self.assertIsNotNone(skill)
-        self.assertEqual(skill["candidate_source"], "developer_fallback")
+        self.assertEqual(skill["candidate_source"], "offline_generated_candidate")
         self.assertTrue(skill.get("compacted"))
+        self.assertTrue(skill["validation"]["promote"])
 
     def test_functional_contract_rejects_unsafe_candidate(self):
         candidate = deepcopy(DEVELOPER_SKILLS["weak_signal_response"])
