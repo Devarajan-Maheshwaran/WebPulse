@@ -21,7 +21,13 @@ from dotenv import load_dotenv
 
 from audio.valence import estimate_voice_valence, extract_audio_features
 from agent.evidence_context import build_evidence_context
-from agent.skills import get_active_skill, render_skill, select_skill_name
+from agent.skills import (
+    get_active_skill,
+    render_skill,
+    select_skill_name,
+    skill_context_fields,
+    skill_routing_enabled,
+)
 from agent.telemetry import (
     extract_usage_snapshot, usage_snapshot_delta,
     context_dispatch_signature, should_send_context,
@@ -531,12 +537,9 @@ class GeminiLiveEmotionAgent:
         )
         # Include skill selection in the delta signature so a completed
         # transcript can select a more specific skill at speech end.
-        if self._skill_mode == "none":
-            # Variant A is a true no-skill baseline: do not leak a routing label
-            # into the model-facing context when no procedural skill is active.
-            context.pop("selected_skill", None)
-        else:
-            context["selected_skill"] = skill_name
+        # Variant A remains a true no-skill baseline; only skill-enabled
+        # variants receive a model-facing routing label.
+        context.update(skill_context_fields(self._skill_mode, skill_name))
 
         # Freeze the evidence and telemetry associated with this candidate
         # context, but commit it only after the WebSocket send succeeds.
@@ -790,7 +793,7 @@ class GeminiLiveEmotionAgent:
 
                 # A is intentionally a no-skill baseline, so late skill routing
                 # is not applicable and must not be logged as a routing failure.
-                if self._skill_mode != "none":
+                if skill_routing_enabled(self._skill_mode):
                     current_context = self._latest_memory_context()
                     desired_skill = select_skill_name(
                         current_context.get("signal_quality"),
