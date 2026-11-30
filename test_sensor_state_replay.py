@@ -35,6 +35,8 @@ class TestSensorStateReplay(unittest.TestCase):
                         "rmssd_ms": 38.0,
                         "roi_coverage": "3/3",
                         "evidence_timestamp_unix": 1796032800.0,
+                        "evidence_age_seconds": 0.2,
+                        "evidence_source": "camera_live",
                     },
                     "answer_time_raw_signal_summary": {
                         "signal_quality": quality,
@@ -150,6 +152,17 @@ class TestSensorStateReplay(unittest.TestCase):
             path = Path(directory) / "session.json"
             path.write_text(json.dumps(session), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "committed context dispatch"):
+                load_recorded_good_state(path, 1, now_unix=100.0)
+
+    def test_good_replay_rejects_stale_or_unknown_source_age(self):
+        session = self.make_session()
+        del session["records"][0]["interaction_metadata"][
+            "answer_time_evidence_snapshot"
+        ]["evidence_age_seconds"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.json"
+            path.write_text(json.dumps(session), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "fresh answer-time evidence age"):
                 load_recorded_good_state(path, 1, now_unix=100.0)
 
 
