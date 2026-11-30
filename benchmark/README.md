@@ -121,7 +121,7 @@ $env:WEBPULSE_SKILL_MODE="none"
 $env:WEBPULSE_SCENARIO_ID="ordinary_support"
 $env:WEBPULSE_REPETITION="1"
 $env:WEBPULSE_RUN_ORDER="1"
-$env:WEBPULSE_PROMPT_VERSION="wellness_prompt_v1"
+$env:WEBPULSE_PROMPT_VERSION="wellness_prompt_v2_replay_aware"
 python app.py
 ```
 
