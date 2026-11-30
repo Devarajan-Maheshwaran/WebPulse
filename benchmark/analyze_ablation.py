@@ -106,12 +106,12 @@ def _treatment_status(metadata):
 
 
 EXPECTED_SENSOR_CONDITIONS = {
-    "ordinary_support": ("GOOD", "recorded_sensor_replay"),
-    "hr_good": ("GOOD", "recorded_sensor_replay"),
-    "rmssd_good": ("GOOD", "recorded_sensor_replay"),
-    "vitals_calibrating": ("CALIBRATING", "synthetic_condition_fixture"),
-    "vitals_weak": ("WEAK_SIGNAL", "synthetic_condition_fixture"),
-    "vitals_unavailable": ("UNAVAILABLE", "synthetic_condition_fixture"),
+    "ordinary_support": ("GOOD", "recorded_sensor_replay", "recorded_good_"),
+    "hr_good": ("GOOD", "recorded_sensor_replay", "recorded_good_"),
+    "rmssd_good": ("GOOD", "recorded_sensor_replay", "recorded_good_"),
+    "vitals_calibrating": ("CALIBRATING", "synthetic_condition_fixture", "calibrating_v1"),
+    "vitals_weak": ("WEAK_SIGNAL", "synthetic_condition_fixture", "weak_v1"),
+    "vitals_unavailable": ("UNAVAILABLE", "synthetic_condition_fixture", "unavailable_v1"),
 }
 
 
@@ -120,7 +120,7 @@ def _sensor_condition_status(metadata):
     scenario_id = str(metadata.get("scenario_id") or "").strip()
     if scenario_id not in EXPECTED_SENSOR_CONDITIONS:
         return False, "unknown_or_missing_scenario_id"
-    expected_quality, expected_source = EXPECTED_SENSOR_CONDITIONS[scenario_id]
+    expected_quality, expected_source, expected_fixture = EXPECTED_SENSOR_CONDITIONS[scenario_id]
     actual_quality = str(
         metadata.get("signal_quality")
         or (metadata.get("answer_time_evidence_snapshot") or {}).get("signal_quality")
@@ -131,11 +131,25 @@ def _sensor_condition_status(metadata):
         or (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_source")
         or ""
     )
+    actual_fixture = str(
+        metadata.get("evidence_fixture_id")
+        or (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_fixture_id")
+        or ""
+    )
     errors = []
     if actual_quality != expected_quality:
         errors.append("sensor_condition_mismatch")
     if actual_source != expected_source:
         errors.append("sensor_source_mismatch")
+    if (
+        not actual_fixture.startswith(expected_fixture)
+        if expected_fixture == "recorded_good_"
+        else actual_fixture != expected_fixture
+    ):
+        errors.append("sensor_fixture_mismatch")
+    if expected_source == "recorded_sensor_replay":
+        if not metadata.get("replay_source_session_id") or not metadata.get("replay_source_record_index"):
+            errors.append("recorded_replay_origin_missing")
     return not errors, ";".join(errors)
 
 
@@ -261,6 +275,15 @@ def collect_records(session_dir, review_labels=None):
                 ),
                 "replay_source_session_id": metadata.get("replay_source_session_id"),
                 "replay_source_record_index": metadata.get("replay_source_record_index"),
+                "replay_source_capture_timestamp": metadata.get("replay_source_capture_timestamp"),
+                "evidence_timestamp_unix": (
+                    metadata.get("evidence_timestamp_unix")
+                    or (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_timestamp_unix")
+                ),
+                "roi_count": (
+                    metadata.get("roi_count")
+                    or (metadata.get("answer_time_evidence_snapshot") or {}).get("roi_count")
+                ),
                 "selected_skill": metadata.get("selected_skill"),
                 "selected_skill_source": metadata.get("selected_skill_source"),
                 "skill_compacted": _bool_or_none(metadata.get("skill_compacted")),
