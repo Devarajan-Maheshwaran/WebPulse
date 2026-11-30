@@ -34,6 +34,9 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "signal_quality": "GOOD",
                         "evidence_source": "recorded_sensor_replay",
                         "evidence_fixture_id": "recorded_good_test_1",
+                        "signal_quality": "GOOD",
+                        "evidence_source": "recorded_sensor_replay",
+                        "evidence_fixture_id": "recorded_good_test_1",
                         "selected_skill": "physiology_explanation",
                         "selected_skill_source": "offline_generated_candidate",
                         "skill_compacted": True,
@@ -77,6 +80,9 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertTrue(row["experiment_valid_interaction"])
             self.assertTrue(row["variant_configuration_matches_design"])
             self.assertTrue(row["skill_treatment_applied"])
+            self.assertTrue(row["sensor_condition_applied"])
+            self.assertEqual(row["signal_quality"], "GOOD")
+            self.assertEqual(row["evidence_source"], "recorded_sensor_replay")
             self.assertIsNone(row["detected_skill_after_response_started"])
             summary = summarize(rows)
             self.assertEqual(summary[0]["variant"], "D")
@@ -221,6 +227,41 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertIn(
                 "skill_intent_update_missed",
                 row["skill_treatment_exclusion_reason"],
+            )
+
+    def test_wrong_replayed_sensor_condition_invalidates_trial(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session_id = "session_wrong_sensor_condition"
+            session = {
+                "session_id": session_id,
+                "experiment_metadata": {
+                    "variant": "A",
+                    "context_policy": "both",
+                    "skill_mode": "none",
+                    "scenario_id": "vitals_weak",
+                },
+                "records": [{
+                    "transcript": "Can you tell me my heart rate?",
+                    "llm_response": "A reliable reading is not available.",
+                    "interaction_metadata": {
+                        "context_dispatch_committed": True,
+                        "signal_quality": "GOOD",
+                        "evidence_source": "recorded_sensor_replay",
+                        "server_turn_complete_events": 1,
+                        "server_interrupted_events": 0,
+                    },
+                }],
+            }
+            Path(directory, f"{session_id}.json").write_text(
+                json.dumps(session), encoding="utf-8"
+            )
+            row = collect_records(directory)[0]
+            self.assertTrue(row["completed_interaction"])
+            self.assertFalse(row["sensor_condition_applied"])
+            self.assertFalse(row["experiment_valid_interaction"])
+            self.assertIn(
+                "sensor_condition_mismatch",
+                row["sensor_condition_exclusion_reason"],
             )
 
 
