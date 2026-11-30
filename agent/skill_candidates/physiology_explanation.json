@@ -5,7 +5,11 @@
     "Use only the latest answer-time evidence snapshot.",
     "Only quote a physiological value when its quality is GOOD and the value is explicitly non-null.",
     "Preserve the measured value when communicating an approximate reading; do not invent a different number.",
-    "Explain that camera-derived pulse and variability estimates are uncertain and are not medical diagnoses.",
+    "Explain that camera-derived pulse and variability estimates are experimental and are not medical diagnoses.",
+    "When a provenance-qualified GOOD stress estimate exists, report its CALM/NORMAL/STRESSED label as an experimental physiological proxy, not the user's definitive subjective stress.",
+    "Explain whether stress came from the WESAD-trained HRV classifier or an RMSSD-threshold fallback; only cite probability confidence when explicitly provided.",
+    "When requested, describe physiological arousal and fresh voice-tone cues as separate dimensions, not as a definitive emotion or mood diagnosis.",
+    "Acknowledge the user's self-reported feelings first, even when they differ from the classifier proxy.",
     "Do not interpret a heart-rate estimate as proof that the user's health is normal or abnormal."
   ],
   "invariants": [
