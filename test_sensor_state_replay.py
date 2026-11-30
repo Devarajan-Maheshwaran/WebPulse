@@ -17,6 +17,8 @@ class TestSensorStateReplay(unittest.TestCase):
             "experiment_metadata": {"rppg_backend": "deep"},
             "records": [{
                 "timestamp_iso": "2026-11-30T10:00:00",
+                "transcript": "Can you tell me my heart rate?",
+                "llm_response": "The recorded test estimate was about 72.5 BPM.",
                 "heart_rate_bpm": 72.5,
                 "rmssd_ms": 38.0,
                 "raw_signal_summary": {
@@ -32,6 +34,7 @@ class TestSensorStateReplay(unittest.TestCase):
                         "heart_rate_bpm": 72.5,
                         "rmssd_ms": 38.0,
                         "roi_coverage": "3/3",
+                        "evidence_timestamp_unix": 1796032800.0,
                     },
                     "answer_time_raw_signal_summary": {
                         "signal_quality": quality,
@@ -41,6 +44,9 @@ class TestSensorStateReplay(unittest.TestCase):
                         "roi_coverage": "3/3",
                     },
                     "answer_time_arousal": 0.42,
+                    "context_dispatch_committed": True,
+                    "server_turn_complete_events": 1,
+                    "server_interrupted_events": 0,
                     "answer_time_rppg_diagnostics": {
                         "roi_count": 3,
                         "runtime_backend": "efficientphys_onnx",
@@ -90,6 +96,10 @@ class TestSensorStateReplay(unittest.TestCase):
             self.assertEqual(state["roi_count"], 3)
             self.assertEqual(state["evidence_source"], "recorded_sensor_replay")
             self.assertEqual(state["replay_source_session_id"], "camera_capture_test")
+            self.assertEqual(
+                state["replay_source_capture_timestamp"],
+                "2026-12-01T00:40:00+00:00",
+            )
 
             evidence = build_evidence_context(state, now_unix=500.1)
             self.assertEqual(evidence["signal_quality"], "GOOD")
@@ -131,6 +141,15 @@ class TestSensorStateReplay(unittest.TestCase):
             path = Path(directory) / "session.json"
             path.write_text(json.dumps(session), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "all 3 ROIs"):
+                load_recorded_good_state(path, 1, now_unix=100.0)
+
+    def test_good_replay_rejects_incomplete_source_interaction(self):
+        session = self.make_session()
+        session["records"][0]["interaction_metadata"]["context_dispatch_committed"] = False
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.json"
+            path.write_text(json.dumps(session), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "committed context dispatch"):
                 load_recorded_good_state(path, 1, now_unix=100.0)
 
 
