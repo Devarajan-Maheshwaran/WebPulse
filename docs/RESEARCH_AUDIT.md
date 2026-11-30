@@ -74,6 +74,26 @@ Status: merged into `main` through PR #2; Phase 1 integrity work is tracked sepa
   this branch. Webcam, ONNX hardware, API quota, participant data, and
   reference sensors are not available in the GitHub connector environment.
 
+## Controlled sensor-state replay (Phase 2)
+
+The controlled agent-ablation branch adds `benchmark/sensor_state_replay.py`.
+Its GOOD input must be extracted from a completed, non-interrupted, committed
+live-camera interaction containing a fresh GOOD answer-time snapshot, finite
+heart-rate and RMSSD/PRV values, exact evidence timestamp, documented 3/3 ROI
+coverage, and an actual non-replay backend. Replay refreshes the transport
+timestamp but preserves source session/record/time/backend provenance.
+
+CALIBRATING, WEAK_SIGNAL, and UNAVAILABLE conditions are synthetic gate
+fixtures with all physiological values null. They exercise agent abstention;
+they are not participant observations or sensor-model measurements. The
+agent prompt explicitly identifies recorded GOOD replay values as historical
+test estimates, not live readings. The analyzer checks scenario, quality,
+fixture identity, source, feed mode, and replay origin.
+
+This harness controls the input to the agent. It does not measure EfficientPhys
+accuracy, re-run the original camera model, or provide ground truth. The live
+camera pipeline still requires a separate local smoke test.
+
 ## Research claim the current repository can support after local tests
 
 The branch implements and unit-tests a reliability gate and provides
