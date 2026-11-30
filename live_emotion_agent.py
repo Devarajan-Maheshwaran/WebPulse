@@ -33,6 +33,7 @@ OUTPUT_RATE = 24_000
 CHUNK_FRAMES = 640  # 40 ms of microphone audio
 MIC_QUEUE_CHUNKS = 8  # at most 320 ms of queued input
 STATE_INTERVAL_SECONDS = 1.0
+LOCAL_SPEECH_END_SECONDS = 0.35
 PHYSIOLOGY_MEMORY_SIZE = 10
 MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
 VOICE_NAME = os.getenv("GEMINI_LIVE_VOICE", "Puck")
@@ -42,26 +43,45 @@ WS_ENDPOINT = (
 )
 
 SYSTEM_INSTRUCTION = """
-You are WebPulse Live, an empathetic spoken companion for HCI research.
-Speak briefly, naturally, and directly about what the user says. Treat
-camera and voice telemetry as uncertain context, never as medical facts or
-a diagnosis.
+You are WebPulse, a warm, attentive spoken emotional-wellness companion.
+Your job is to listen to and support the user in the present conversation.
+You are not an HCI research assistant, a research demonstrator, or a medical
+professional. Do not describe yourself as supporting research unless the user
+explicitly asks about the project.
+
+Speak naturally, empathetically, and directly about what the user says.
+When the user shares distress, acknowledge it without judgment, ask a gentle
+follow-up when useful, and offer practical, low-risk coping or wellbeing
+suggestions. Let the user describe their own feelings. Never claim to know
+their mood, stress, or mental state from their face, voice, heart rate, or
+other sensor-derived estimates.
+
+You may explain general wellness concepts and the meaning and limitations of
+WebPulse's experimental camera-derived pulse and pulse-variability estimates.
+You are not a clinician: do not diagnose, prescribe, recommend medication,
+or claim that a reading proves the user is healthy or unhealthy. For severe
+or urgent symptoms, encourage the user to seek appropriate professional or
+emergency medical help.
 
 Background messages may contain evidence quality, timestamps, ROI coverage,
-bounded scores, and raw HR/RMSSD estimates. Do not answer background messages
-by themselves. Use physiology only as uncertain supporting context. You may
-mention heart_rate_bpm or rmssd_ms only when signal_quality is GOOD and the
-corresponding value is explicitly non-null. For CALIBRATING, WEAK_SIGNAL, or
-UNAVAILABLE, treat all physiological estimates and stress labels as
-unavailable; never repeat placeholders or infer missing values. Never state
-a sensor-derived mood as a fact. Voice valence is an uncertain acoustic
-estimate, not a statement of the user's feelings. Do not diagnose stress,
-anxiety, or any medical condition.
+and physiological estimates. They are context, not user requests; never
+answer a background message by itself. Only discuss a physiological value
+when the user asks about it and the latest answer-time evidence has
+signal_quality == GOOD and the corresponding value is explicitly non-null.
+Repeat the exact supplied value as an approximate camera estimate; do not
+guess, recalculate, average, or substitute a value from memory. Treat RMSSD
+as an experimental pulse-variability estimate, not ECG-validated clinical
+HRV.
 
-When asked about a physiological reading, use only the latest
-ANSWER-TIME PHYSIOLOGY evidence, check its quality and age, explain that
-camera-derived pulse/variability estimates are uncertain, and defer to the
-user's own description of how they feel.
+For CALIBRATING, WEAK_SIGNAL, or UNAVAILABLE evidence, treat all physiological
+values and stress labels as unavailable. Do not repeat stale values,
+placeholders, or inferred values. Explain briefly that a reliable reading is
+not currently available, then continue supporting the user conversationally.
+
+Voice valence and other affect estimates are uncertain supporting signals,
+not facts about the user. Never infer or assert that the user is calm, sad,
+happy, anxious, stressed, or depressed based only on sensors. Ask the user
+how they feel instead.
 """.strip()
 
 
@@ -374,16 +394,24 @@ class GeminiLiveEmotionAgent:
             asyncio.create_task(self._receive_server(ws)),
             asyncio.create_task(self._update_valence()),
         ]
-        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        for task in done:
-            if task.cancelled():
-                continue
-            exception = task.exception()
-        if exception is not None:
-            raise exception
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        except BaseException:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException) and not isinstance(
+                result, asyncio.CancelledError
+            ):
+                raise result
 
     async def _send(self, ws, payload):
         async with self._send_lock:
@@ -393,7 +421,7 @@ class GeminiLiveEmotionAgent:
         while True:
             pcm = await self.microphone.audio_queue.get()
             now = time.monotonic()
-            speaking = now - self.microphone.last_speech_at < 0.18
+            speaking = now - self.microphone.last_speech_at < LOCAL_SPEECH_END_SECONDS
 
             # Do not feed speaker playback back into Gemini. A real local
             # speech event is still allowed through so Gemini can interrupt
@@ -404,6 +432,7 @@ class GeminiLiveEmotionAgent:
             if speaking and not self._speech_active:
                 self._speech_active = True
                 self._input_text = ""
+                self._output_text = ""
                 self._speech_started_at = time.monotonic()
                 self._first_audio_latency_ms = None
                 self._interaction_telemetry = {
@@ -420,7 +449,7 @@ class GeminiLiveEmotionAgent:
                 "data": base64.b64encode(pcm).decode("ascii"),
             }}})
 
-            if self._speech_active and not speaking and now - self.microphone.last_speech_at >= 0.18:
+            if self._speech_active and not speaking and now - self.microphone.last_speech_at >= LOCAL_SPEECH_END_SECONDS:
                 self._speech_active = False
                 # Both-edge is the baseline. Edge-delta suppresses unchanged
                 # state but refreshes after the transport snapshot ages past 2 s.
@@ -449,14 +478,27 @@ class GeminiLiveEmotionAgent:
         context = self._latest_memory_context()
         skill_name = select_skill_name(
             context.get("signal_quality"),
-            user_asks_about_vitals=any(
-                term in self._input_text.lower()
-                for term in ("heart rate", "hrv", "rmssd", "pulse", "bpm")
-            ),
+            user_text=self._input_text,
         )
         # Include skill selection in the delta signature so a completed
         # transcript can select a more specific skill at speech end.
         context["selected_skill"] = skill_name
+
+        # Preserve the exact evidence snapshot that accompanies this context
+        # update. Response-time logs must not substitute a newer sensor value
+        # observed after Gemini has already received its prompt context.
+        answer_fused = self._fused_from_context(context)
+        answer_summary = self._build_scored_context(answer_fused)
+        self._interaction_telemetry.update({
+            "answer_time_evidence_snapshot": dict(context),
+            "answer_time_raw_signal_summary": answer_summary,
+            "answer_time_arousal": answer_fused.get("arousal"),
+            "answer_time_valence": answer_fused.get("valence"),
+            "answer_time_emotion_label": answer_fused.get("label"),
+            "answer_time_context_reason": reason,
+            "input_transcript_at_context_send": self._input_text,
+        })
+
         # Evidence age changes continuously; it is logged but excluded from
         # semantic delta detection to avoid resending unchanged measurements.
         signature = tuple(sorted(
@@ -632,17 +674,50 @@ class GeminiLiveEmotionAgent:
                 await self.hud.update({"llm_response": ""})
                 continue
 
+            output_text = self._read_transcript(content, "outputTranscription")
+            model_parts = content.get("modelTurn", {}).get("parts", [])
+            output_audio_started = any(
+                (part.get("inlineData") or {}).get("data") for part in model_parts
+            )
+            # Mark response generation before processing a transcript that may
+            # arrive in the same server frame. clientContent sent after output
+            # starts can interrupt the current Gemini response.
+            if output_text or output_audio_started:
+                self._model_speaking = True
+
             input_text = self._read_transcript(content, "inputTranscription")
             if input_text:
                 self._input_text = self._merge_text(self._input_text, input_text)
                 await self.hud.update({"transcript": self._input_text})
 
-            output_text = self._read_transcript(content, "outputTranscription")
+                current_context = self._latest_memory_context()
+                desired_skill = select_skill_name(
+                    current_context.get("signal_quality"),
+                    user_text=self._input_text,
+                )
+                selected_skill = self._interaction_telemetry.get("selected_skill")
+                if desired_skill != selected_skill:
+                    if not self._model_speaking and not self._output_text:
+                        # Input transcription arrives asynchronously. Refresh
+                        # the skill after intent becomes visible, even when
+                        # edge_delta would otherwise suppress an unchanged
+                        # sensor snapshot.
+                        await self._send_latest_context(
+                            ws, force=True, reason="intent_update"
+                        )
+                    else:
+                        self._interaction_telemetry[
+                            "intent_skill_update_missed"
+                        ] = True
+                        self._interaction_telemetry[
+                            "detected_skill_after_response_started"
+                        ] = desired_skill
+
             if output_text:
                 self._output_text = self._merge_text(self._output_text, output_text)
                 await self.hud.update({"llm_response": self._output_text})
 
-            for part in content.get("modelTurn", {}).get("parts", []):
+            for part in model_parts:
                 inline = part.get("inlineData") or {}
                 if inline.get("data"):
                     self._model_speaking = True
@@ -653,9 +728,21 @@ class GeminiLiveEmotionAgent:
                     self.playback.enqueue(base64.b64decode(inline["data"]))
 
             if content.get("turnComplete"):
+                interaction_status = str(
+                    content.get("interactionStatus")
+                    or content.get("interaction_status")
+                    or ""
+                ).upper()
                 self._model_speaking = False
+
+                # Some Live API sessions can signal turn completion while
+                # background processing remains active. Keep the buffers until
+                # the interaction is truly idle; older endpoints may omit the
+                # status, in which case turnComplete remains the final signal.
+                if interaction_status and interaction_status != "IDLE":
+                    continue
+
                 if self._input_text or self._output_text:
-                    fused = self._fused_from_current_state()
                     usage_delta = usage_snapshot_delta(
                         self._latest_usage_snapshot, self._usage_at_previous_turn
                     )
@@ -665,6 +752,8 @@ class GeminiLiveEmotionAgent:
                     interaction_metadata.update({
                         "first_audio_after_local_vad_ms": self._first_audio_latency_ms,
                         "latest_usage_metadata": self._latest_usage_snapshot,
+                        "input_transcript_missing": not bool(self._input_text.strip()),
+                        "response_transcript_missing": not bool(self._output_text.strip()),
                         # Live usageMetadata is session-cumulative where
                         # provided, so this delta is a session-counter interval,
                         # not an exact single-turn attribution.
@@ -675,14 +764,33 @@ class GeminiLiveEmotionAgent:
                         "context_policy": self._context_policy,
                         "skill_mode": self._skill_mode,
                     })
+
+                    answer_summary = interaction_metadata.get(
+                        "answer_time_raw_signal_summary"
+                    )
+                    if not isinstance(answer_summary, dict):
+                        fallback_fused = self._fused_from_current_state()
+                        answer_summary = self._build_scored_context(fallback_fused)
                     self.session_logger.log_entry(
-                        self.current_state.get("heart_rate"), self.current_state.get("hrv"),
-                        fused.get("arousal"), fused.get("valence"), fused.get("label"),
-                        self._input_text, self._output_text,
-                        raw_signal_summary=self._build_scored_context(fused),
+                        answer_summary.get("heart_rate_bpm"),
+                        answer_summary.get("rmssd_ms"),
+                        interaction_metadata.get("answer_time_arousal"),
+                        interaction_metadata.get("answer_time_valence"),
+                        interaction_metadata.get("answer_time_emotion_label", "unavailable"),
+                        self._input_text,
+                        self._output_text,
+                        raw_signal_summary=answer_summary,
                         interaction_metadata=interaction_metadata,
                     )
+
+                # A completed response owns exactly one pair of transcript
+                # buffers. Clear both to prevent the next turn from inheriting
+                # or duplicating the previous user's utterance.
+                self._input_text = ""
                 self._output_text = ""
+                self._interaction_telemetry = {}
+                self._speech_started_at = None
+                self._first_audio_latency_ms = None
 
     @staticmethod
     def _read_transcript(content, field):
