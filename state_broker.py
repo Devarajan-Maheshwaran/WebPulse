@@ -23,7 +23,13 @@ class StateStore:
         hr = state.get("heart_rate")
         hr_str = f"{hr:.1f} BPM" if hr is not None else "Calibrating"
         stress = state.get("stress_state", "NORMAL")
-        print(f"[State Broker] Broadcast state -> HR: {hr_str} | Stress: {stress} | Subscribers: {len(targets)}")
+        source = state.get("evidence_source", "camera_live")
+        fixture = state.get("evidence_fixture_id")
+        print(
+            f"[State Broker] Broadcast state -> HR: {hr_str} | Stress: {stress} "
+            f"| Source: {source} | Fixture: {fixture or '-'} "
+            f"| Subscribers: {len(targets)}"
+        )
         failed = []
         for client in targets:
             try:
