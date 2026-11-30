@@ -74,10 +74,7 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertTrue(row["experiment_valid_interaction"])
             self.assertTrue(row["variant_configuration_matches_design"])
             self.assertTrue(row["skill_treatment_applied"])
-            self.assertEqual(
-                row["detected_skill_after_response_started"],
-                "physiology_explanation",
-            )
+            self.assertIsNone(row["detected_skill_after_response_started"])
             summary = summarize(rows)
             self.assertEqual(summary[0]["variant"], "D")
             self.assertEqual(summary[0]["interactions"], 1)
