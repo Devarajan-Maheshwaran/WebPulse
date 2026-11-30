@@ -146,6 +146,21 @@ def compute_rmssd(peak_indices, fps):
     return float(rmssd)
 
 
+def compute_sdnn(peak_indices, fps):
+    """Compute SDNN (ms) from valid inter-beat intervals.
+
+    Uses population standard deviation (ddof=0) to match the existing
+    WESAD feature-extraction script's convention.
+    """
+    if len(peak_indices) < 3 or fps <= 0:
+        return None
+    rrs_ms = np.diff(peak_indices) / fps * 1000.0
+    valid_rrs = rrs_ms[(rrs_ms >= 350.0) & (rrs_ms <= 1500.0)]
+    if len(valid_rrs) < 2:
+        return None
+    return float(np.std(valid_rrs, ddof=0))
+
+
 def map_hrv_to_arousal(rmssd, baseline_min_rmssd=10.0, baseline_max_rmssd=100.0):
     """
     Map RMSSD HRV metric to a continuous Arousal / Physiological Stress Score in [0.05, 0.95].

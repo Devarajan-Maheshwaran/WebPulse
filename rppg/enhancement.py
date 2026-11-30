@@ -65,7 +65,7 @@ class ROIEnhancer:
         return is_low_light, mean_b
 
 
-def compute_bvp_snr(bvp_signal, fps=30, min_hr_hz=0.8, max_hr_hz=2.2):
+def compute_bvp_snr(bvp_signal, fps=30, min_hr_hz=0.8, max_hr_hz=2.2, min_snr_db=-5.0):
     """
     Computes Signal-to-Noise Ratio (SNR) of predicted BVP signal in heart rate band.
     Reference: De Haan & Jeanne (2013), pyVHR.
@@ -75,8 +75,9 @@ def compute_bvp_snr(bvp_signal, fps=30, min_hr_hz=0.8, max_hr_hz=2.2):
     """
     sig = np.array(bvp_signal, dtype=np.float64)
     n = len(sig)
-    if n < int(fps * 3):
-        return 0.0, True  # Calibrating
+    if fps <= 0 or n < int(fps * 3):
+        # Insufficient history is not an acceptable SNR measurement.
+        return None, False
 
     # Detrend & Hanning window
     sig_detrended = sig - np.mean(sig)
@@ -103,5 +104,5 @@ def compute_bvp_snr(bvp_signal, fps=30, min_hr_hz=0.8, max_hr_hz=2.2):
     snr_ratio = signal_power / noise_power
     snr_db = float(10.0 * np.log10(snr_ratio))
 
-    is_sufficient = (snr_db >= -5.0) and (np.std(sig) > 1e-5)
+    is_sufficient = (snr_db >= float(min_snr_db)) and (np.std(sig) > 1e-5)
     return snr_db, is_sufficient

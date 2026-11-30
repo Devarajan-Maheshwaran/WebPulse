@@ -45,7 +45,8 @@ def draw_overlay_hud(frame, hud_data, bvp_history=None):
 
     hr = hud_data.get("heart_rate")
     rmssd = hud_data.get("rmssd")
-    arousal = float(hud_data.get("arousal", 0.5) or 0.5)
+    arousal_raw = hud_data.get("arousal")
+    arousal = float(arousal_raw) if arousal_raw is not None else None
     valence = float(hud_data.get("valence", 0.0) or 0.0)
     stress = hud_data.get("stress_label", "NORMAL")
     emotion = hud_data.get("emotion_label", "calm-positive")
@@ -70,14 +71,18 @@ def draw_overlay_hud(frame, hud_data, bvp_history=None):
     y += 68
 
     _text(frame, "HEART RATE", 18, y, 0.34, muted, 1)
-    _text(frame, f"{hr:.1f} BPM" if hr is not None else "Calibrating", 18, y + 27, 0.62, white, 2)
+    unavailable = quality != "GOOD"
+    hr_text = f"{hr:.1f} BPM" if hr is not None and not unavailable else "--"
+    _text(frame, hr_text, 18, y + 27, 0.62, white, 2)
     _text(frame, "HRV / RMSSD", 158, y, 0.34, muted, 1)
-    _text(frame, f"{rmssd:.1f} ms" if rmssd is not None else "--", 158, y + 27, 0.62, white, 2)
+    rmssd_text = f"{rmssd:.1f} ms" if rmssd is not None and not unavailable else "--"
+    _text(frame, rmssd_text, 158, y + 27, 0.62, white, 2)
     y += 68
 
     _text(frame, "STATE", 18, y, 0.34, muted, 1)
     _text(frame, stress, 18, y + 24, 0.52, white, 2)
-    _text(frame, f"Arousal {arousal:.2f}  |  Voice {valence:+.2f}", 18, y + 46, 0.39, muted, 1)
+    arousal_text = f"{arousal:.2f}" if arousal is not None and not unavailable else "--"
+    _text(frame, f"Arousal {arousal_text}  |  Voice {valence:+.2f}", 18, y + 46, 0.39, muted, 1)
     y += 70
 
     _text(frame, "PULSE", 18, y, 0.34, muted, 1)

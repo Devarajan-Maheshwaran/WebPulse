@@ -10,10 +10,12 @@ import numpy as np
 from fusion.wesad_classifier import WESADHRVClassifier
 from fusion.emotion import StressStateSmoother
 from rppg.enhancement import ROIEnhancer, compute_bvp_snr
+from rppg.evidence_gate import classify_signal_evidence
 from rppg.hrv import (
     ArousalSmoother,
     HRSmoother,
     compute_rmssd,
+    compute_sdnn,
     estimate_heart_rate_fft,
     find_pulse_peaks,
     map_hrv_to_arousal,
@@ -32,7 +34,8 @@ class DeepRPPGEngine:
     REQUIRED_ROIS = ("forehead", "left_cheek", "right_cheek")
 
     def __init__(self, onnx_path="weights/efficientphys.onnx", frame_depth=10,
-                 img_size=72, buffer_seconds=15, fps=30):
+                 img_size=72, buffer_seconds=15, fps=30,
+                 max_signal_age_seconds=2.0):
         self.onnx_path = onnx_path
         self.frame_depth = frame_depth
         self.img_size = img_size
@@ -50,6 +53,9 @@ class DeepRPPGEngine:
         self.backend_type = "classical_fallback"
         self._last_inference_time = 0.0
         self._min_inference_interval = 0.25
+        self.max_signal_age_seconds = float(max_signal_age_seconds)
+        self._last_signal_update = None
+        self._last_prediction_roi_names = []
         self.roi_enhancer = ROIEnhancer()
         self.hr_smoother = HRSmoother(alpha=0.2)
         self.arousal_smoother = ArousalSmoother(alpha=0.35)
@@ -120,78 +126,172 @@ class DeepRPPGEngine:
                 queue.clear()
 
         if not usable:
+            # Clear old signal history so a lost face cannot leak stale pulse
+            # estimates into a later session segment.
+            self.bvp_buffer.clear()
+            self.hr_smoother.history.clear()
+            self.hr_smoother.last_smoothed = None
+            self._last_inference_time = 0.0
+            self._last_signal_update = None
+            self._last_prediction_roi_names = []
             return self._result(
-                "NO_VALID_ROI", quality_meta, confidence_low=True,
-                roi_names=usable,
+                "UNAVAILABLE", quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", roi_names=usable,
+                gate_reason="face_or_roi_unavailable",
             )
 
         now = time.time()
         ready = [name for name in self.REQUIRED_ROIS
                  if name in usable and len(self.frame_queues[name]) == self.frame_depth + 1]
+        if len(ready) < len(self.REQUIRED_ROIS):
+            # A recently reacquired ROI needs a fresh temporal window; do not
+            # continue presenting a previously fused estimate as current.
+            self.bvp_buffer.clear()
+            self._last_signal_update = None
+            return self._result(
+                "CALIBRATING", quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", roi_names=list(usable),
+                gate_reason="roi_temporal_windows_not_ready",
+            )
+
         if ready and now - self._last_inference_time >= self._min_inference_interval:
             predictions = {}
             for name in ready:
                 result = self._infer(list(self.frame_queues[name]))
                 if result is not None and result.size:
                     predictions[name] = result
-            if predictions:
-                # Median fusion suppresses a transient artifact in one ROI;
-                # with one available ROI this naturally becomes that signal.
+            self._last_inference_time = now
+            self._last_prediction_roi_names = list(predictions)
+            if len(predictions) == len(self.REQUIRED_ROIS):
                 common_length = min(len(result) for result in predictions.values())
                 aligned = np.asarray(
-                    [predictions[name][-common_length:] for name in self.REQUIRED_ROIS if name in predictions],
+                    [predictions[name][-common_length:] for name in self.REQUIRED_ROIS],
                     dtype=np.float64,
                 )
                 fused = np.median(aligned, axis=0)
                 new_count = max(1, int(self.fps * self._min_inference_interval))
                 self.bvp_buffer.extend(fused[-new_count:].tolist())
-                self._last_inference_time = now
+                self._last_signal_update = now
+            else:
+                # Never combine a partial/failed inference with older fused data.
+                self.bvp_buffer.clear()
+                self._last_signal_update = None
+                return self._result(
+                    "WEAK_SIGNAL", quality_meta, confidence_low=True,
+                    stress="UNAVAILABLE", roi_names=list(usable),
+                    gate_reason="roi_inference_incomplete",
+                )
+
+        if len(usable) < len(self.REQUIRED_ROIS):
+            self.bvp_buffer.clear()
+            self._last_signal_update = None
+            return self._result(
+                "WEAK_SIGNAL", quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", roi_names=list(usable),
+                gate_reason="partial_roi_coverage",
+            )
 
         signal = np.asarray(self.bvp_buffer, dtype=np.float64)
-        snr_db, snr_ok = compute_bvp_snr(signal, self.fps)
-        low_light = bool(quality_meta.get("is_low_light", False))
-        if len(usable) < len(self.REQUIRED_ROIS):
-            quality = "WEAK_SIGNAL"
-        elif low_light and quality_meta.get("mean_brightness", 0) < 24:
-            quality = "POOR_LIGHTING"
-        elif len(signal) >= int(self.fps * 4) and not snr_ok:
-            quality = "WEAK_SIGNAL"
-        else:
-            quality = "GOOD"
-
-        hr = self.hr_smoother.last_smoothed or 70.0
-        rmssd = 35.0
-        arousal = self.arousal_smoother.last_arousal or 0.5
-        stress = "NORMAL"
-        if len(signal) >= int(self.fps * 4):
-            hr = self.hr_smoother.update(estimate_heart_rate_fft(signal, self.fps))
-            rmssd = compute_rmssd(find_pulse_peaks(signal, self.fps), self.fps)
-            prediction = self.wesad_classifier.predict(rmssd, heart_rate=hr)
-            stress, temporal_arousal = self.stress_smoother.update(
-                prediction.get("stress_state", "NORMAL"),
-                prediction.get("arousal_score", map_hrv_to_arousal(rmssd)),
+        required_samples = int(self.fps * 4)
+        if len(signal) < required_samples:
+            return self._result(
+                "CALIBRATING", quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", roi_names=list(usable),
+                gate_reason="insufficient_signal_history",
             )
-            arousal = self.arousal_smoother.update(temporal_arousal)
-        return self._result(quality, quality_meta, confidence_low=quality != "GOOD", hr=hr,
-                            rmssd=rmssd, arousal=arousal, stress=stress, snr_db=snr_db,
-                            roi_names=list(usable))
+
+        if (self._last_signal_update is None
+                or now - self._last_signal_update > self.max_signal_age_seconds):
+            return self._result(
+                "WEAK_SIGNAL", quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", roi_names=list(usable),
+                gate_reason="stale_or_missing_inference",
+            )
+
+        if (quality_meta.get("is_low_light")
+                and float(quality_meta.get("mean_brightness", 0.0)) < 24.0):
+            return self._result(
+                "WEAK_SIGNAL", quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", roi_names=list(usable),
+                gate_reason="poor_lighting",
+            )
+
+        try:
+            min_snr_db = float(os.getenv("WEBPULSE_SNR_THRESHOLD_DB", "-5.0"))
+        except ValueError:
+            min_snr_db = -5.0
+
+        snr_db, _ = compute_bvp_snr(
+            signal, self.fps, min_snr_db=min_snr_db
+        )
+        decision = classify_signal_evidence(
+            sample_count=len(signal),
+            fps=self.fps,
+            roi_count=len(usable),
+            snr_db=snr_db,
+            face_detected=True,
+            required_rois=len(self.REQUIRED_ROIS),
+            minimum_seconds=4.0,
+            minimum_snr_db=min_snr_db,
+        )
+        if decision.status != "GOOD":
+            return self._result(
+                decision.status, quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", snr_db=snr_db,
+                roi_names=list(usable), gate_reason=decision.reason,
+            )
+
+        raw_hr = estimate_heart_rate_fft(signal, self.fps)
+        if raw_hr is None:
+            return self._result(
+                "WEAK_SIGNAL", quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", snr_db=snr_db,
+                roi_names=list(usable), gate_reason="heart_rate_estimate_unavailable",
+            )
+
+        hr = self.hr_smoother.update(raw_hr)
+        peaks = find_pulse_peaks(signal, self.fps)
+        rmssd = compute_rmssd(peaks, self.fps)
+        sdnn = compute_sdnn(peaks, self.fps)
+        stress = "UNAVAILABLE"
+        arousal = None
+        if rmssd is not None and sdnn is not None:
+            prediction = self.wesad_classifier.predict(
+                rmssd, heart_rate=hr, sdnn=sdnn
+            )
+            if prediction.get("stress_state") != "UNAVAILABLE":
+                stress, temporal_arousal = self.stress_smoother.update(
+                    prediction.get("stress_state", "UNAVAILABLE"),
+                    prediction.get("arousal_score", map_hrv_to_arousal(rmssd)),
+                )
+                arousal = self.arousal_smoother.update(temporal_arousal)
+
+        return self._result(
+            "GOOD", quality_meta, confidence_low=False, hr=hr,
+            rmssd=rmssd, arousal=arousal, stress=stress, snr_db=snr_db,
+            roi_names=list(usable), gate_reason=decision.reason,
+        )
 
     def _result(self, quality, meta, confidence_low, hr=None, rmssd=None, arousal=None,
-                stress="NORMAL", snr_db=0.0, roi_names=None):
+                stress="UNAVAILABLE", snr_db=None, roi_names=None, gate_reason=None):
         return {
-            "heart_rate": hr if hr is not None else (self.hr_smoother.last_smoothed or 70.0),
-            "rmssd": rmssd if rmssd is not None else 35.0,
-            "arousal_score": arousal if arousal is not None else (self.arousal_smoother.last_arousal or 0.5),
+            # None means no defensible estimate exists; never substitute defaults
+            # such as 70 BPM, 35 ms RMSSD, or 0.5 arousal for missing evidence.
+            "heart_rate": hr,
+            "rmssd": rmssd,
+            "arousal_score": arousal,
             "stress_state": stress,
-            "predicted_bvp": float(self.bvp_buffer[-1]) if self.bvp_buffer else 0.0,
+            "predicted_bvp": float(self.bvp_buffer[-1]) if self.bvp_buffer else None,
             "backend": self.backend_type,
             "execution_provider": self.active_provider,
-            "face_detected": quality != "NO_VALID_ROI",
+            "face_detected": quality != "UNAVAILABLE",
             "quality_status": quality,
-            "snr_db": round(float(snr_db), 1),
+            "quality_reason": gate_reason,
+            "snr_db": round(float(snr_db), 1) if snr_db is not None else None,
             "is_low_light": bool(meta.get("is_low_light", False)),
             "mean_brightness": meta.get("mean_brightness", 0.0),
             "confidence_low": confidence_low,
             "roi_names": list(roi_names or []),
             "roi_count": len(roi_names or []),
+            "timestamp_unix": time.time(),
         }

@@ -1,8 +1,10 @@
 """
-fusion/wesad_classifier.py — Runtime WESAD-Trained HRV Stress/Arousal Classifier.
+fusion/wesad_classifier.py — Runtime HRV stress/arousal classifier.
 
-Replaces heuristic HRV thresholds with a trained lightweight Scikit-Learn Random Forest model
-trained on WESAD (Wearable Stress and Affect Detection) dataset BVP/HRV signals.
+Uses a stored Scikit-Learn Random Forest artifact when available. Its training
+provenance and camera-PRV domain transfer must be evaluated independently.
+When the artifact is unavailable, a simple RMSSD threshold fallback is used;
+that fallback is not a trained WESAD classifier.
 
 Outputs:
   - stress_label: 'CALM', 'NORMAL', or 'STRESSED'
@@ -52,43 +54,42 @@ class WESADHRVClassifier:
                 print(f"[WARNING] Failed to load WESAD model ({e}). Using physiological fallback.")
                 self.is_loaded = False
         else:
-            print(f"[WESAD Classifier] No trained model found at {self.model_path}. Using WESAD reference fallback.")
+            print(f"[HRV Classifier] No model found at {self.model_path}. Using RMSSD threshold fallback.")
             self.is_loaded = False
 
-    def predict(self, rmssd, heart_rate=70.0, sdnn=None):
+    def predict(self, rmssd, heart_rate=None, sdnn=None):
         """
         Predicts stress label and continuous arousal score from live HRV metrics.
 
         Args:
             rmssd (float): Root mean square of successive differences (ms).
-            heart_rate (float): Heart rate in BPM (default 70.0).
-            sdnn (float): Standard deviation of NN intervals (default estimated from RMSSD).
+            heart_rate (float): Measured heart rate in BPM.
+            sdnn (float): Measured standard deviation of accepted pulse intervals in ms.
 
         Returns:
             dict: {
                 'stress_state': 'CALM' | 'NORMAL' | 'STRESSED',
                 'arousal_score': float in [0.05, 0.95],
                 'confidence': float,
-                'source': 'wesad_rf' | 'wesad_fallback'
+                'source': 'wesad_rf' | 'rmssd_threshold_fallback' | missing-feature status
             }
         """
-        if rmssd is None or np.isnan(rmssd):
+        # The trained model requires the same three measured features as
+        # its training script. Never synthesize SDNN or substitute a default HR.
+        if rmssd is None or sdnn is None or heart_rate is None:
             return {
-                "stress_state": "NORMAL",
-                "arousal_score": 0.50,
-                "confidence": 0.50,
-                "source": "wesad_fallback"
+                "stress_state": "UNAVAILABLE",
+                "arousal_score": None,
+                "confidence": 0.0,
+                "source": "missing_hrv_feature",
             }
-
-        if sdnn is None:
-            sdnn = rmssd * 1.15  # Empirical SDNN to RMSSD scaling ratio
-
-        # If default 70.0 BPM was passed without explicit HR, adjust HR physiologically based on RMSSD
-        if heart_rate == 70.0:
-            if rmssd < 24.0:
-                heart_rate = 88.0
-            elif rmssd > 45.0:
-                heart_rate = 66.0
+        if not all(np.isfinite(float(value)) for value in (rmssd, sdnn, heart_rate)):
+            return {
+                "stress_state": "UNAVAILABLE",
+                "arousal_score": None,
+                "confidence": 0.0,
+                "source": "non_finite_hrv_feature",
+            }
 
         features = np.array([[rmssd, sdnn, heart_rate]], dtype=np.float32)
 
@@ -135,7 +136,7 @@ class WESADHRVClassifier:
                     "source": "wesad_rf"
                 }
             except Exception as e:
-                print(f"[WESAD Classifier Error] Prediction failed ({e}). Falling back.")
+                print(f"[HRV Classifier Error] Prediction failed ({e}). Using RMSSD threshold fallback.")
 
 
         # Physiological Reference Fallback (matching WESAD population stats)
@@ -155,5 +156,5 @@ class WESADHRVClassifier:
             "stress_state": stress_state,
             "arousal_score": arousal_score,
             "confidence": 0.85,
-            "source": "wesad_reference_fallback"
+            "source": "rmssd_threshold_fallback"
         }

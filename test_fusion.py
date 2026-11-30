@@ -37,10 +37,10 @@ class TestEmotionFusion(unittest.TestCase):
 
     def test_stress_labels_integration(self):
         """Verify discrete stress label outputs for high vs low HRV RMSSD values."""
-        calm_res = fuse_emotions(arousal_score=0.2, valence_score=0.5, hrv_rmssd=70.0)
+        calm_res = fuse_emotions(arousal_score=0.2, valence_score=0.5, hrv_rmssd=70.0, sdnn=55.0, heart_rate=67.0)
         self.assertEqual(calm_res["stress_label"], "CALM")
 
-        stress_res = fuse_emotions(arousal_score=0.8, valence_score=-0.5, hrv_rmssd=15.0)
+        stress_res = fuse_emotions(arousal_score=0.8, valence_score=-0.5, hrv_rmssd=15.0, sdnn=24.0, heart_rate=89.0)
         self.assertEqual(stress_res["stress_label"], "STRESSED")
 
 

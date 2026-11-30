@@ -118,7 +118,7 @@ def verify_wesad_pipeline():
     fuser = EmotionFuser()
 
     # Fuse stress physiological state with negative voice valence
-    fused_stress = fuser.fuse(arousal_score=0.8, valence_score=-0.45, hrv_rmssd=12.0, heart_rate=115.0)
+    fused_stress = fuser.fuse(arousal_score=0.8, valence_score=-0.45, hrv_rmssd=12.0, sdnn=14.0, heart_rate=115.0)
     print(f"  Fused Stress State Output: {fused_stress}")
     assert fused_stress["stress_label"] == "STRESSED"
     assert fused_stress["label"] == "aroused-negative"

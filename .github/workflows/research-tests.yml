@@ -1,0 +1,41 @@
+name: WebPulse research branch tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/webpulse-honest-skill-gate
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  focused-research-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install focused test dependencies
+        run: python -m pip install --upgrade pip 'numpy>=1.24,<2.0' scipy scikit-learn opencv-python-headless
+      - name: Compile changed runtime modules
+        run: |
+          python -m py_compile \
+            agent/evidence_context.py agent/skills.py agent/telemetry.py \
+            rppg/evidence_gate.py rppg/enhancement.py rppg/deep_engine.py \
+            rppg/rppg_server.py rppg/hud.py \
+            logging_/session_logger.py live_emotion_agent.py
+      - name: Run focused research tests
+        run: |
+          python -m unittest -v \
+            test_evidence_gate \
+            test_evidence_context \
+            test_agent_telemetry \
+            test_skills \
+            test_signal_quality_gate \
+            test_hrv_feature_integrity \
+            test_fusion \
+            test_fusion_unavailable \
+            test_session_metadata
