@@ -90,6 +90,7 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertTrue(row["variant_configuration_matches_design"])
             self.assertTrue(row["skill_treatment_applied"])
             self.assertTrue(row["sensor_condition_applied"])
+            self.assertTrue(row["context_treatment_applied"])
             self.assertEqual(row["signal_quality"], "GOOD")
             self.assertEqual(row["evidence_source"], "recorded_sensor_replay")
             self.assertEqual(
@@ -332,6 +333,7 @@ class TestAblationAnalyzer(unittest.TestCase):
             row = collect_records(directory)[0]
             self.assertTrue(row["completed_interaction"])
             self.assertFalse(row["experiment_valid_interaction"])
+            self.assertFalse(row["context_treatment_applied"])
             self.assertIn(
                 "speech_end_context_not_sent_for_both_policy",
                 row["skill_treatment_exclusion_reason"],
