@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - research/webpulse-honest-skill-gate
+      - fix/gemini-live-echo-guard
   pull_request:
     branches:
       - main
