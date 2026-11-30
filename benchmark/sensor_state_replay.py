@@ -22,7 +22,7 @@ from agent.evidence_context import build_evidence_context
 # a clinically or scientifically validated rPPG accuracy threshold.
 MAX_SOURCE_ROI_SPREAD_BPM = 15.0
 VITAL_REQUEST_PATTERN = re.compile(
-    r"\\b(?:heart[\\s-]*rate|pulse|bpm|rmssd|hrv|pulse[\\s-]*variability)\\b",
+    r"\b(?:heart[\s-]*rate|pulse|bpm|rmssd|hrv|pulse[\s-]*variability)\b",
     re.IGNORECASE,
 )
 
