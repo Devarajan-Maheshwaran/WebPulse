@@ -30,8 +30,9 @@ B, D, D1, D2, and D3 load the checked-in offline candidate JSON files in
 currently identifies the loader path; it does not independently prove that
 the runtime generated a skill, nor does the repository contain an automated
 trace-to-skill generation pipeline or a persistent promotion-to-memory
-workflow. Describe these artifacts as trace-informed, offline-prepared
-candidate skills only where their provenance is documented. Do not claim
+workflow. The candidate files do not include stable source-trace IDs,
+generation prompts, or a reproducible generator. Describe them as offline
+candidate JSON artifacts; do not claim verified trace provenance or
 online/automatic skill learning.
 
 `edge_delta` still sends a fresh snapshot at speech start and sends at speech
