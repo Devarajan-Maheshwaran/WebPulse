@@ -1,6 +1,6 @@
 # WebPulse research implementation audit
 
-Branch: `research/webpulse-honest-skill-gate`
+Status: merged into `main` through PR #2; Phase 1 integrity work is tracked separately until reviewed.
 
 ## Implemented in this branch
 
@@ -17,8 +17,12 @@ Branch: `research/webpulse-honest-skill-gate`
 7. Session logs now preserve interaction metadata, serialized context message
    bytes, first-audio-after-local-VAD latency, and Live API usage metadata
    snapshots/deltas where supplied.
-8. Added skill definitions, offline candidate loading, compaction, and
-   deterministic policy checks; added a conservative response red-flag filter.
+8. Added skill definitions, checked-in offline candidate loading, optional-
+   reference compaction, structural invariant checks, and deterministic
+   policy-contract cases; added a conservative response red-flag filter.
+   These are not automatic skill generation, a persistent memory-promotion
+   pipeline, full natural-language functional validation, or a SkillReducer
+   reproduction.
 9. Added an ablation log analyzer and manual review-label template.
 10. Removed synthesized SDNN and default HR values from WESAD classifier
     feature construction; runtime now computes SDNN from actual pulse intervals.
@@ -41,7 +45,20 @@ Branch: `research/webpulse-honest-skill-gate`
   and domain shift that requires a dedicated subject-independent evaluation.
 - The checked-in WESAD model card's 72.17% accuracy and 0.5921 macro-F1 cannot
   be independently reproduced from the current repository snapshot. Do not
-  cite these as new results of this research branch.
+  cite these as new results.
+- The current HR FFT estimator searches 50–120 BPM. A peak at or near 120 BPM
+  is potentially boundary-limited; preserve raw and per-ROI diagnostic values
+  and do not interpret the clipped estimate as ground truth.
+- The SNR threshold and the GOOD label are engineering gates, not empirically
+  calibrated physiological accuracy guarantees.
+- Usage metadata counters can be cumulative snapshots. Their deltas should be
+  described as session-counter interval deltas, not exact per-turn billing.
+- Context-dispatch telemetry is committed only after the context payload is
+  successfully submitted through the local WebSocket send call. This records
+  successful client-side dispatch, not an explicit server acknowledgment.
+- The ablation analyzer excludes incomplete or interrupted turns and turns
+  without a committed context dispatch from response-success and safety rates;
+  raw attempt and token totals remain visible. of this research branch.
 - Skill Gate 2 currently checks the declared policy contract. The response
   red-flag filter is a conservative heuristic and still requires human
   review. No automatic LLM skill generation from local session logs has been
