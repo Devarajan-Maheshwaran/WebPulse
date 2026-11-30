@@ -26,6 +26,7 @@ from agent.audio_gate import (
     should_forward_microphone_audio,
 )
 from agent.skills import (
+    detect_user_task,
     get_active_skill,
     render_skill,
     select_skill_name,
@@ -240,6 +241,7 @@ class MicrophoneStream:
         self.dropped_audio_chunks = 0
         self._samples = collections.deque(maxlen=INPUT_RATE * 4)
         self._samples_lock = threading.Lock()
+        self._last_analysis_sample_at = None
         self._stream = sd.InputStream(
             samplerate=INPUT_RATE,
             channels=1,
@@ -256,9 +258,25 @@ class MicrophoneStream:
         self._stream.stop()
         self._stream.close()
 
-    def recent_float_audio(self):
+    def reset_analysis_audio(self):
+        """Start a new user-only voice-analysis window."""
         with self._samples_lock:
-            return np.asarray(self._samples, dtype=np.float32) / 32768.0
+            self._samples.clear()
+            self._last_analysis_sample_at = None
+
+    def add_analysis_audio(self, pcm_bytes):
+        """Store a microphone chunk only after the sender confirms user speech."""
+        samples = np.frombuffer(pcm_bytes, dtype="<i2")
+        if samples.size == 0:
+            return
+        with self._samples_lock:
+            self._samples.extend(samples.tolist())
+            self._last_analysis_sample_at = time.monotonic()
+
+    def analysis_snapshot(self):
+        with self._samples_lock:
+            samples = np.asarray(self._samples, dtype=np.float32) / 32768.0
+            return samples, self._last_analysis_sample_at
 
     def _callback(self, indata, frames, time_info, status):
         del frames, time_info, status
@@ -266,8 +284,9 @@ class MicrophoneStream:
         rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2)))
         if rms > 450.0:
             self.last_speech_at = time.monotonic()
-        with self._samples_lock:
-            self._samples.extend(pcm[:, 0].tolist())
+        # Do not store raw microphone audio here: this callback also runs
+        # while Gemini speaks through the speakers. The async sender adds only
+        # chunks that pass the half-duplex playback/echo guard.
         self._loop.call_soon_threadsafe(self._put_chunk, pcm.tobytes())
 
     def _put_chunk(self, pcm):
@@ -575,6 +594,8 @@ class GeminiLiveEmotionAgent:
                 continue
 
             speaking = now - self.microphone.last_speech_at < LOCAL_SPEECH_END_SECONDS
+            if speaking:
+                self.microphone.add_analysis_audio(pcm)
 
             if speaking and not self._speech_active:
                 self._speech_active = True
@@ -582,6 +603,11 @@ class GeminiLiveEmotionAgent:
                 self._output_text = ""
                 self._speech_started_at = time.monotonic()
                 self._first_audio_latency_ms = None
+                self.microphone.reset_analysis_audio()
+                self.current_state["valence"] = None
+                self.current_state["voice_valence_available"] = False
+                self.current_state["voice_valence_timestamp_unix"] = None
+                self.current_state["voice_valence_source"] = None
                 self._interaction_telemetry = {
                     "variant": self._variant,
                     "context_policy": self._context_policy,
