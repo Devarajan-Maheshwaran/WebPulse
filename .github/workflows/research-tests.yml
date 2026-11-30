@@ -24,12 +24,14 @@ jobs:
         run: |
           python -m py_compile \
             agent/evidence_context.py agent/skills.py agent/telemetry.py \
+            agent/transcripts.py \
             rppg/evidence_gate.py rppg/enhancement.py rppg/deep_engine.py \
             rppg/rppg_server.py rppg/hud.py \
             logging_/session_logger.py live_emotion_agent.py
       - name: Run focused research tests
         run: |
           python -m unittest -v \
+            test_live_transcripts \
             test_evidence_gate \
             test_evidence_context \
             test_agent_telemetry \
