@@ -60,6 +60,8 @@ def collect_records(session_dir, review_labels=None):
                 "rppg_backend_actual": metadata.get("rppg_backend_actual"),
                 "selected_skill": metadata.get("selected_skill"),
                 "selected_skill_source": metadata.get("selected_skill_source"),
+                "intent_skill_update_missed": _bool_or_none(metadata.get("intent_skill_update_missed")),
+                "detected_skill_after_response_started": metadata.get("detected_skill_after_response_started"),
                 "context_messages_sent": metadata.get("context_messages_sent"),
                 "context_payload_bytes": metadata.get("context_payload_bytes"),
                 "first_audio_ms": metadata.get("first_audio_after_local_vad_ms"),
