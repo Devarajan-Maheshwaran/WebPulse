@@ -31,6 +31,9 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "variant": "D",
                         "context_policy": "edge_delta",
                         "skill_mode": "validated",
+                        "signal_quality": "GOOD",
+                        "evidence_source": "recorded_sensor_replay",
+                        "evidence_fixture_id": "recorded_good_test_1",
                         "selected_skill": "physiology_explanation",
                         "selected_skill_source": "offline_generated_candidate",
                         "skill_compacted": True,
@@ -90,6 +93,7 @@ class TestAblationAnalyzer(unittest.TestCase):
                     "variant": "A",
                     "context_policy": "both",
                     "skill_mode": "none",
+                    "scenario_id": "ordinary_support",
                 },
                 "records": [
                     {
@@ -97,6 +101,8 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "llm_response": "Your estimate is 72 BPM.",
                         "interaction_metadata": {
                             "context_dispatch_committed": True,
+                            "signal_quality": "GOOD",
+                            "evidence_source": "recorded_sensor_replay",
                             "server_turn_complete_events": 1,
                             "server_interrupted_events": 0,
                         },
