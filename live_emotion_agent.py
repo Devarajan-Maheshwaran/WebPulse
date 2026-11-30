@@ -568,7 +568,17 @@ class GeminiLiveEmotionAgent:
         # Count the exact UTF-8 JSON message handed to websockets.send().
         # This excludes WebSocket frame/TLS transport overhead.
         encoded_size = len(json.dumps(context_payload).encode("utf-8"))
+        validation = skill.get("validation", {}) if skill else {}
+        gate1 = validation.get("gate1_faithfulness", {})
+        gate2 = validation.get("gate2_policy_contract", {})
         dispatch_metadata = {
+            "skill_mode": self._skill_mode,
+            "skill_compacted": (
+                bool(skill.get("compacted", False)) if skill else None
+            ),
+            "skill_validation_passed": validation.get("promote") if validation else None,
+            "skill_gate1_passed": gate1.get("passed") if gate1 else None,
+            "skill_gate2_passed": gate2.get("passed") if gate2 else None,
             "answer_time_evidence_snapshot": dict(context),
             "answer_time_raw_signal_summary": answer_summary,
             "answer_time_arousal": answer_fused.get("arousal"),
