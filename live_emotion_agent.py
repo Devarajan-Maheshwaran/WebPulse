@@ -22,7 +22,7 @@ from dotenv import load_dotenv
 from audio.valence import estimate_voice_valence, extract_audio_features
 from agent.evidence_context import build_evidence_context
 from agent.skills import get_active_skill, render_skill, select_skill_name
-from agent.telemetry import extract_usage_snapshot, usage_snapshot_delta
+from agent.telemetry import (\n    extract_usage_snapshot, usage_snapshot_delta,\n    should_send_context, send_context_and_record,\n)
 from agent.transcripts import merge_transcript_text, read_transcript
 from logging_.session_logger import SessionLogger
 
@@ -529,12 +529,37 @@ class GeminiLiveEmotionAgent:
         # transcript can select a more specific skill at speech end.
         context["selected_skill"] = skill_name
 
-        # Preserve the exact evidence snapshot that accompanies this context
-        # update. Response-time logs must not substitute a newer sensor value
-        # observed after Gemini has already received its prompt context.
+        # Freeze the evidence and telemetry associated with this candidate
+        # context, but commit it only after the WebSocket send succeeds.
         answer_fused = self._fused_from_context(context)
         answer_summary = self._build_scored_context(answer_fused)
-        self._interaction_telemetry.update({
+        signature = self._context_signature(context)
+
+        if not should_send_context(
+            context, self._last_state_signature, force=force
+        ):
+            return
+
+        skill = get_active_skill(skill_name, mode=self._skill_mode)
+        skill_text = render_skill(skill) if skill else ""
+        message_label = (
+            "ANSWER-TIME PHYSIOLOGY"
+            if reason in {"speech_start", "speech_end", "intent_update"}
+            else "PHYSIOLOGY CONTEXT"
+        )
+        text = f"{message_label} ({reason}; do not answer): {json.dumps(context, separators=(',', ':'))}"
+        if skill_text:
+            text += "\\n" + skill_text
+        context_payload = {
+            "clientContent": {
+                "turns": [{"role": "user", "parts": [{"text": text}]}],
+                "turnComplete": False,
+            }
+        }
+        # Count the exact UTF-8 JSON message handed to websockets.send().
+        # This excludes WebSocket frame/TLS transport overhead.
+        encoded_size = len(json.dumps(context_payload).encode("utf-8"))
+        dispatch_metadata = {
             "answer_time_evidence_snapshot": dict(context),
             "answer_time_raw_signal_summary": answer_summary,
             "answer_time_arousal": answer_fused.get("arousal"),
@@ -552,58 +577,25 @@ class GeminiLiveEmotionAgent:
                 "execution_provider": self.current_state.get("execution_provider"),
                 "roi_count": self.current_state.get("roi_count"),
             },
-        })
-
-        # Evidence age changes continuously; it is logged but excluded from
-        # semantic delta detection to avoid resending unchanged measurements.
-        signature = tuple(sorted(
-            (key, value) for key, value in context.items()
-            if key != "evidence_age_seconds"
-        ))
-        if not force and signature == self._last_state_signature:
-            return
-        self._last_state_signature = signature
-        self._last_state_sent = now
-
-        skill = get_active_skill(skill_name, mode=self._skill_mode)
-        skill_text = render_skill(skill) if skill else ""
-        message_label = (
-            "ANSWER-TIME PHYSIOLOGY"
-            if reason in {"speech_start", "speech_end", "intent_update"}
-            else "PHYSIOLOGY CONTEXT"
-        )
-        text = f"{message_label} ({reason}; do not answer): {json.dumps(context, separators=(',', ':'))}"
-        if skill_text:
-            text += "\n" + skill_text
-        context_payload = {
-            "clientContent": {
-                "turns": [{"role": "user", "parts": [{"text": text}]}],
-                "turnComplete": False,
-            }
+            "selected_skill": skill_name if skill else None,
+            "selected_skill_source": (
+                skill.get("candidate_source") if skill else None
+            ),
+            "signal_quality": context.get("signal_quality"),
+            "evidence_age_seconds": context.get("evidence_age_seconds"),
+            "context_dispatch_committed": True,
         }
-        # Count the exact UTF-8 JSON message handed to websockets.send().
-        # This excludes WebSocket frame/TLS transport overhead.
-        encoded_size = len(json.dumps(context_payload).encode("utf-8"))
-        self._interaction_telemetry["context_messages_sent"] = (
-            self._interaction_telemetry.get("context_messages_sent", 0) + 1
+        await send_context_and_record(
+            self._send,
+            ws,
+            context_payload,
+            self._interaction_telemetry,
+            payload_bytes=encoded_size,
+            dispatch_metadata=dispatch_metadata,
         )
-        self._interaction_telemetry["context_payload_bytes"] = (
-            self._interaction_telemetry.get("context_payload_bytes", 0) + encoded_size
-        )
-        self._interaction_telemetry["context_payload_bytes_scope"] = (
-            "serialized_clientContent_json_utf8_excluding_wire_overhead"
-        )
-        self._interaction_telemetry["selected_skill"] = skill_name if skill else None
-        self._interaction_telemetry["selected_skill_source"] = (
-            skill.get("candidate_source") if skill else None
-        )
-        self._interaction_telemetry["signal_quality"] = context.get("signal_quality")
-        self._interaction_telemetry["evidence_age_seconds"] = context.get("evidence_age_seconds")
-        # Metadata is deliberately sent as an incomplete client turn. It
-        # updates context without creating a fresh user turn or allowing the
-        # model to answer telemetry by itself. User audio remains the only
-        # trigger for a response.
-        await self._send(ws, context_payload)
+        # The deduplication baseline must also reflect a successful send only.
+        self._last_state_signature = signature
+        self._last_state_sent = time.monotonic()
         fused = self._fused_from_context(context)
         await self.hud.update({
             "valence": fused["valence"],
