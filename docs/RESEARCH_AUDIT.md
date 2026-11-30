@@ -14,6 +14,15 @@ Status: merged into `main` through PR #2; Phase 1 integrity work is tracked sepa
 5. Agent-side evidence sanitizer checks timestamps and ROI coverage again.
 6. Gemini context messages carry evidence quality, reasons, and only genuine
    measurement values; absent measurements are JSON null.
+7. GOOD biometric context now carries the stress classifier method, raw label,
+   model probability only for the trained WESAD RF, and the separately smoothed
+   CALM/NORMAL/STRESSED stress proxy. The threshold fallback's fixed constant
+   is not reported as a probability.
+8. Voice-tone availability is explicit, separately timestamped, and drawn
+   only from microphone chunks accepted while the user is speaking and model
+   playback is idle. Missing/stale voice tone is null, not neutral.
+9. Spoken task routing distinguishes HR, PRV, stress assessment, affect-signal
+   assessment, self-reported emotional support, and general conversation.
 7. Session logs now preserve interaction metadata, serialized context message
    bytes, first-audio-after-local-VAD latency, and Live API usage metadata
    snapshots/deltas where supplied.
@@ -73,6 +82,24 @@ Status: merged into `main` through PR #2; Phase 1 integrity work is tracked sepa
 - No CAST-Phys/WESAD/CleanerPPG held-out dataset benchmark has been run in
   this branch. Webcam, ONNX hardware, API quota, participant data, and
   reference sensors are not available in the GitHub connector environment.
+
+- The WESAD stress proxy is not a validated psychological stress measurement.
+  The trained classifier was trained on chest-derived WESAD features, whereas
+  WebPulse supplies camera-derived pulse intervals. Its output is a
+  cross-modality experimental proxy. The fallback is a simple RMSSD threshold
+  rule, not a trained classifier; its fixed internal constant is not a
+  calibrated confidence probability.
+- Voice valence is a heuristic pitch/energy score, not semantic emotion
+  recognition. The new audio gate prevents Gemini playback from being added
+  to the voice-analysis window, but the heuristic still requires human and
+  held-out validation before claims of affect-recognition performance.
+- User-reported feelings take precedence over physiological proxy labels.
+  WebPulse can describe the signals independently; it must not diagnose or
+  assert a person's subjective emotion from them.
+- Task detection is deterministic transcript-pattern routing. Incomplete
+  speech transcription can still make the intent ambiguous; late skill
+  routing is logged and those skill-treatment runs are excluded by the
+  experiment analyzer.
 
 ## Controlled sensor-state replay (Phase 2)
 
