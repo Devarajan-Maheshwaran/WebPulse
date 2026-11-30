@@ -23,6 +23,7 @@ from audio.valence import estimate_voice_valence, extract_audio_features
 from agent.evidence_context import build_evidence_context
 from agent.skills import get_active_skill, render_skill, select_skill_name
 from agent.telemetry import extract_usage_snapshot, usage_snapshot_delta
+from agent.transcripts import merge_transcript_text, read_transcript
 from logging_.session_logger import SessionLogger
 
 
@@ -33,7 +34,7 @@ OUTPUT_RATE = 24_000
 CHUNK_FRAMES = 640  # 40 ms of microphone audio
 MIC_QUEUE_CHUNKS = 8  # at most 320 ms of queued input
 STATE_INTERVAL_SECONDS = 1.0
-LOCAL_SPEECH_END_SECONDS = 0.35
+LOCAL_SPEECH_END_SECONDS = 0.60
 PHYSIOLOGY_MEMORY_SIZE = 10
 MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
 VOICE_NAME = os.getenv("GEMINI_LIVE_VOICE", "Puck")
@@ -143,6 +144,7 @@ class MicrophoneStream:
         self._loop = loop
         self.audio_queue = asyncio.Queue(maxsize=MIC_QUEUE_CHUNKS)
         self.last_speech_at = 0.0
+        self.dropped_audio_chunks = 0
         self._samples = collections.deque(maxlen=INPUT_RATE * 4)
         self._samples_lock = threading.Lock()
         self._stream = sd.InputStream(
@@ -179,6 +181,7 @@ class MicrophoneStream:
         if self.audio_queue.full():
             try:
                 self.audio_queue.get_nowait()
+                self.dropped_audio_chunks += 1
             except asyncio.QueueEmpty:
                 pass
         self.audio_queue.put_nowait(pcm)
@@ -323,7 +326,7 @@ class GeminiLiveEmotionAgent:
                 "realtimeInputConfig": {"automaticActivityDetection": {
                     "disabled": False,
                     "prefixPaddingMs": 20,
-                    "silenceDurationMs": 300,
+                    "silenceDurationMs": 1000,
                 }},
             }
         }
@@ -355,15 +358,32 @@ class GeminiLiveEmotionAgent:
         broker_task = asyncio.create_task(self.broker.run())
         hud_task = asyncio.create_task(self.hud.run())
         try:
+            self._connection_attempts = 0
+            self._websocket_disconnects = 0
             while True:
+                self._connection_attempts += 1
                 try:
                     async with websockets.connect(self.ws_url, max_size=8 * 1024 * 1024) as ws:
                         await ws.send(json.dumps(self.setup_payload()))
                         await self._wait_for_setup(ws)
-                        print(f"[Live Agent] Gemini Live connected ({MODEL_NAME}, {VOICE_NAME}).")
+                        print(
+                            f"[Live Agent] Gemini Live connected "
+                            f"({MODEL_NAME}, {VOICE_NAME}); "
+                            f"connection attempt={self._connection_attempts}."
+                        )
                         await self._run_session(ws)
                 except Exception as exc:
-                    print(f"[Live Agent] WebSocket disconnected: {exc}. Retrying in 2s.")
+                    self._websocket_disconnects += 1
+                    close_code = getattr(exc, "code", None)
+                    close_reason = getattr(exc, "reason", None)
+                    print(
+                        "[Live Agent] Session disconnected: "
+                        f"{type(exc).__name__}: {exc}; "
+                        f"close_code={close_code}; close_reason={close_reason!r}; "
+                        f"attempt={self._connection_attempts}; "
+                        f"disconnects={self._websocket_disconnects}. "
+                        "Retrying in 2s."
+                    )
                     await asyncio.sleep(2.0)
         finally:
             broker_task.cancel()
@@ -389,10 +409,10 @@ class GeminiLiveEmotionAgent:
         self._latest_usage_snapshot = None
         self._usage_at_previous_turn = None
         tasks = [
-            asyncio.create_task(self._send_microphone(ws)),
-            asyncio.create_task(self._send_background_state(ws)),
-            asyncio.create_task(self._receive_server(ws)),
-            asyncio.create_task(self._update_valence()),
+            asyncio.create_task(self._send_microphone(ws), name="microphone_sender"),
+            asyncio.create_task(self._send_background_state(ws), name="state_subscriber"),
+            asyncio.create_task(self._receive_server(ws), name="gemini_receiver"),
+            asyncio.create_task(self._update_valence(), name="voice_valence_worker"),
         ]
         try:
             await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -407,11 +427,15 @@ class GeminiLiveEmotionAgent:
             if not task.done():
                 task.cancel()
         results = await asyncio.gather(*tasks, return_exceptions=True)
-        for result in results:
+        for task, result in zip(tasks, results):
             if isinstance(result, BaseException) and not isinstance(
                 result, asyncio.CancelledError
             ):
                 raise result
+            if task in done and not task.cancelled() and result is None:
+                raise ConnectionError(
+                    f"Gemini session task {task.get_name()} ended unexpectedly"
+                )
 
     async def _send(self, ws, payload):
         async with self._send_lock:
@@ -427,7 +451,14 @@ class GeminiLiveEmotionAgent:
             # speech event is still allowed through so Gemini can interrupt
             # the current response (barge-in).
             if self._model_speaking and not speaking:
+                self._interaction_telemetry["mic_chunks_suppressed_while_model_speaking"] = (
+                    self._interaction_telemetry.get("mic_chunks_suppressed_while_model_speaking", 0) + 1
+                )
                 continue
+            if self._model_speaking and speaking:
+                self._interaction_telemetry["mic_chunks_sent_while_model_speaking"] = (
+                    self._interaction_telemetry.get("mic_chunks_sent_while_model_speaking", 0) + 1
+                )
 
             if speaking and not self._speech_active:
                 self._speech_active = True
@@ -440,6 +471,14 @@ class GeminiLiveEmotionAgent:
                     "context_policy": self._context_policy,
                     "context_messages_sent": 0,
                     "context_payload_bytes": 0,
+                    "server_interrupted_events": 0,
+                    "server_turn_complete_events": 0,
+                    "server_generation_complete_events": 0,
+                    "input_transcription_events": 0,
+                    "output_transcription_events": 0,
+                    "mic_chunks_sent_while_model_speaking": 0,
+                    "mic_chunks_suppressed_while_model_speaking": 0,
+                    "mic_dropped_chunks_at_turn_start": self.microphone.dropped_audio_chunks,
                 }
                 await self.hud.update({"transcript": ""})
                 await self._send_latest_context(ws, force=True, reason="speech_start")
@@ -497,6 +536,13 @@ class GeminiLiveEmotionAgent:
             "answer_time_emotion_label": answer_fused.get("label"),
             "answer_time_context_reason": reason,
             "input_transcript_at_context_send": self._input_text,
+            "answer_time_rppg_diagnostics": {
+                "snr_db": self.current_state.get("snr_db"),
+                "raw_heart_rate_bpm": self.current_state.get("raw_heart_rate_bpm"),
+                "roi_hr_estimates_bpm": self.current_state.get("roi_hr_estimates_bpm"),
+                "roi_hr_spread_bpm": self.current_state.get("roi_hr_spread_bpm"),
+                "near_hr_search_limit": self.current_state.get("near_hr_search_limit"),
+            },
         })
 
         # Evidence age changes continuously; it is logged but excluded from
@@ -672,13 +718,35 @@ class GeminiLiveEmotionAgent:
             if usage is not None:
                 self._latest_usage_snapshot = usage
             content = message.get("serverContent", {})
+            if message.get("goAway"):
+                self._interaction_telemetry["server_go_away_events"] = (
+                    self._interaction_telemetry.get("server_go_away_events", 0) + 1
+                )
+                print(f"[Live Agent] Gemini Live goAway event: {message.get('goAway')}")
+
             if content.get("interrupted"):
+                self._interaction_telemetry["server_interrupted_events"] = (
+                    self._interaction_telemetry.get("server_interrupted_events", 0) + 1
+                )
+                print("[Live Agent] Gemini server interrupted the current response.")
                 self._model_speaking = False
                 self.playback.clear()
                 await self.hud.update({"llm_response": ""})
                 continue
 
-            output_text = self._read_transcript(content, "outputTranscription")
+            if content.get("generationComplete"):
+                self._interaction_telemetry["server_generation_complete_events"] = (
+                    self._interaction_telemetry.get("server_generation_complete_events", 0) + 1
+                )
+
+            output_text = (
+                self._read_transcript(content, "outputTranscription")
+                or self._read_transcript(message, "outputTranscription")
+            )
+            if output_text:
+                self._interaction_telemetry["output_transcription_events"] = (
+                    self._interaction_telemetry.get("output_transcription_events", 0) + 1
+                )
             model_parts = content.get("modelTurn", {}).get("parts", [])
             output_audio_started = any(
                 (part.get("inlineData") or {}).get("data") for part in model_parts
@@ -689,8 +757,14 @@ class GeminiLiveEmotionAgent:
             if output_text or output_audio_started:
                 self._model_speaking = True
 
-            input_text = self._read_transcript(content, "inputTranscription")
+            input_text = (
+                self._read_transcript(content, "inputTranscription")
+                or self._read_transcript(message, "inputTranscription")
+            )
             if input_text:
+                self._interaction_telemetry["input_transcription_events"] = (
+                    self._interaction_telemetry.get("input_transcription_events", 0) + 1
+                )
                 self._input_text = self._merge_text(self._input_text, input_text)
                 await self.hud.update({"transcript": self._input_text})
 
@@ -732,6 +806,9 @@ class GeminiLiveEmotionAgent:
                     self.playback.enqueue(base64.b64decode(inline["data"]))
 
             if content.get("turnComplete"):
+                self._interaction_telemetry["server_turn_complete_events"] = (
+                    self._interaction_telemetry.get("server_turn_complete_events", 0) + 1
+                )
                 self._model_speaking = False
                 if self._input_text or self._output_text:
                     usage_delta = usage_snapshot_delta(
@@ -745,6 +822,13 @@ class GeminiLiveEmotionAgent:
                         "latest_usage_metadata": self._latest_usage_snapshot,
                         "input_transcript_missing": not bool(self._input_text.strip()),
                         "response_transcript_missing": not bool(self._output_text.strip()),
+                        "mic_dropped_chunks_total": self.microphone.dropped_audio_chunks,
+                        "mic_dropped_chunks_during_turn": (
+                            self.microphone.dropped_audio_chunks
+                            - interaction_metadata.get("mic_dropped_chunks_at_turn_start", 0)
+                        ),
+                        "connection_attempts": self._connection_attempts,
+                        "websocket_disconnects": self._websocket_disconnects,
                         # Live usageMetadata is session-cumulative where
                         # provided, so this delta is a session-counter interval,
                         # not an exact single-turn attribution.
@@ -785,22 +869,11 @@ class GeminiLiveEmotionAgent:
 
     @staticmethod
     def _read_transcript(content, field):
-        value = content.get(field)
-        if isinstance(value, str):
-            return value.strip()
-        if isinstance(value, dict) and isinstance(value.get("text"), str):
-            return value["text"].strip()
-        return ""
+        return read_transcript(content, field)
 
     @staticmethod
     def _merge_text(current, addition):
-        if not current:
-            return addition
-        if addition.startswith(current):
-            return addition
-        if current.endswith(addition):
-            return current
-        return f"{current} {addition}".strip()
+        return merge_transcript_text(current, addition)
 
 
 def main():
