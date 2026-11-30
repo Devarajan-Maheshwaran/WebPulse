@@ -303,11 +303,30 @@ def get_active_skill(name, mode="validated"):
     )
 
 
-def select_skill_name(signal_quality, user_asks_about_vitals=False):
+VITAL_REQUEST_PATTERN = re.compile(
+    r"\\b(?:heart[\\s-]*rate|heart[\\s-]*beat|heartbeat|pulse(?:\\s+rate)?|"
+    r"bpm|rmssd|hrv|hr|blood pressure|blood oxygen|oxygen saturation|spo2|"
+    r"vitals?|physiological measurements?|physiological readings?|my readings?)\\b",
+    re.IGNORECASE,
+)
+
+
+def detect_vitals_intent(user_text):
+    """Detect explicit requests for a physiological reading from transcript text."""
+    return bool(VITAL_REQUEST_PATTERN.search(str(user_text or "")))
+
+
+def select_skill_name(
+    signal_quality,
+    user_asks_about_vitals=False,
+    user_text=None,
+):
+    """Select the safety skill first, then specialize explicit vital requests."""
     quality = str(signal_quality or "UNAVAILABLE").upper()
+    asks_about_vitals = bool(user_asks_about_vitals) or detect_vitals_intent(user_text)
     if quality != "GOOD":
         return "weak_signal_response"
-    if user_asks_about_vitals:
+    if asks_about_vitals:
         return "physiology_explanation"
     return "context_aware_conversation"
 
