@@ -199,6 +199,20 @@ def load_recorded_good_state(
         "stress_state": snapshot.get("wesad_stress_label")
         or summary.get("wesad_stress_label")
         or "UNAVAILABLE",
+        "stress_classifier_source": (
+            snapshot.get("stress_classifier_source")
+            or metadata.get("stress_classifier_source")
+        ),
+        "stress_classifier_confidence": (
+            snapshot.get("stress_classifier_confidence")
+            or metadata.get("stress_classifier_confidence")
+        ),
+        "stress_classifier_raw_label": (
+            snapshot.get("stress_classifier_raw_label")
+            or metadata.get("stress_classifier_raw_label")
+            or snapshot.get("wesad_stress_label")
+            or summary.get("wesad_stress_label")
+        ),
         "face_detected": True,
         "quality_status": "GOOD",
         "quality_reason": "recorded_good_snapshot_replayed",
