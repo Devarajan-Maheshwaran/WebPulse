@@ -110,6 +110,16 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
         raise ValueError(
             f"Selected session record is {quality or 'unknown'}, not GOOD."
         )
+    source = str(
+        snapshot.get("evidence_source")
+        or metadata.get("evidence_source")
+        or "camera_live"
+    )
+    if source != "camera_live":
+        raise ValueError("GOOD replay source must be a live camera record, not another replay.")
+    source_age = _first_number(snapshot.get("evidence_age_seconds"))
+    if source_age is None or source_age > 3.0:
+        raise ValueError("GOOD replay source must include fresh answer-time evidence age (<=3 seconds).")
     if heart_rate is None:
         raise ValueError("Selected GOOD record has no finite heart-rate estimate.")
     if rmssd is None:
@@ -129,10 +139,13 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
     session_id = str(session.get("session_id") or path.stem)
     fixture_id = f"recorded_good_{re.sub(r'[^A-Za-z0-9_-]', '_', session_id)}_{record_index}"
     source_timestamp = _first_number(snapshot.get("evidence_timestamp_unix"))
-    source_capture_timestamp = (
-        datetime.fromtimestamp(source_timestamp, timezone.utc).isoformat()
-        if source_timestamp is not None else record.get("timestamp_iso")
-    )
+    if source_timestamp is None:
+        raise ValueError(
+            "GOOD replay source must include the exact answer-time evidence timestamp."
+        )
+    source_capture_timestamp = datetime.fromtimestamp(
+        source_timestamp, timezone.utc
+    ).isoformat()
 
     return {
         "timestamp_unix": now_unix,
