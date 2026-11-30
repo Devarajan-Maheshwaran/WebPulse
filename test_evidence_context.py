@@ -63,6 +63,30 @@ class TestEvidenceContext(unittest.TestCase):
         self.assertIsNone(result["rmssd"])
         self.assertEqual(result["stress_state"], "UNAVAILABLE")
 
+    def test_evidence_provenance_is_preserved(self):
+        state = self.base()
+        state.update({
+            "evidence_source": "recorded_sensor_replay",
+            "evidence_fixture_id": "recorded_good_sample_1",
+            "replay_source_session_id": "session_test",
+            "replay_source_record_index": 2,
+            "replay_source_capture_timestamp": "2026-11-30T10:00:00",
+        })
+        result = build_evidence_context(state, now_unix=101.0)
+        self.assertEqual(result["evidence_source"], "recorded_sensor_replay")
+        self.assertEqual(result["evidence_fixture_id"], "recorded_good_sample_1")
+        self.assertEqual(result["replay_source_session_id"], "session_test")
+        self.assertEqual(result["replay_source_record_index"], 2)
+        self.assertEqual(
+            result["replay_source_capture_timestamp"],
+            "2026-11-30T10:00:00",
+        )
+
+    def test_live_camera_source_is_the_default(self):
+        result = build_evidence_context(self.base(), now_unix=101.0)
+        self.assertEqual(result["evidence_source"], "camera_live")
+        self.assertIsNone(result["evidence_fixture_id"])
+
 
 if __name__ == "__main__":
     unittest.main()
