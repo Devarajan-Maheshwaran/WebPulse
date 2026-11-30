@@ -318,6 +318,10 @@ def run_rppg_server():
             deep_res = None
             snr_db_current = None
             quality_reason_current = "face_or_roi_unavailable"
+            raw_hr_bpm_current = None
+            roi_hr_estimates_current = {}
+            roi_hr_spread_current = None
+            near_hr_search_limit = False
 
             if face_detected:
                 quality_reason_current = "signal_evaluation_pending"
@@ -335,6 +339,10 @@ def run_rppg_server():
                     quality_status = deep_res.get("quality_status", "UNAVAILABLE")
                     quality_reason_current = deep_res.get("quality_reason")
                     snr_db_current = deep_res.get("snr_db")
+                    raw_hr_bpm_current = deep_res.get("raw_heart_rate_bpm")
+                    roi_hr_estimates_current = deep_res.get("roi_hr_estimates_bpm", {})
+                    roi_hr_spread_current = deep_res.get("roi_hr_spread_bpm")
+                    near_hr_search_limit = deep_res.get("near_hr_search_limit", False)
                     predicted_bvp = deep_res.get("predicted_bvp")
                     if predicted_bvp is not None:
                         bvp_history.append(predicted_bvp)
@@ -361,6 +369,10 @@ def run_rppg_server():
                 # stale ROI/BVP history and publish an explicit UNAVAILABLE state.
                 deep_res = deep_engine.process_frame({}, quality_meta=quality_meta)
                 current_hr = deep_res.get("heart_rate")
+                raw_hr_bpm_current = deep_res.get("raw_heart_rate_bpm")
+                roi_hr_estimates_current = deep_res.get("roi_hr_estimates_bpm", {})
+                roi_hr_spread_current = deep_res.get("roi_hr_spread_bpm")
+                near_hr_search_limit = deep_res.get("near_hr_search_limit", False)
                 current_rmssd = deep_res.get("rmssd")
                 raw_arousal = deep_res.get("arousal_score")
                 stress_label = deep_res.get("stress_state", "UNAVAILABLE")
@@ -503,6 +515,10 @@ def run_rppg_server():
                     "quality_status": quality_status,
                     "execution_provider": hud_state.get("execution_provider", "Unknown"),
                     "snr_db": snr_db_current,
+                    "raw_heart_rate_bpm": raw_hr_bpm_current,
+                    "roi_hr_estimates_bpm": roi_hr_estimates_current,
+                    "roi_hr_spread_bpm": roi_hr_spread_current,
+                    "near_hr_search_limit": near_hr_search_limit,
                     "quality_reason": quality_reason_current,
                     "roi_names": deep_res.get("roi_names", []) if deep_res else ready_fallback_rois,
                     "roi_count": deep_res.get("roi_count", 0) if deep_res else len(ready_fallback_rois),
@@ -513,7 +529,29 @@ def run_rppg_server():
                 hr_str = f"{current_hr:.1f} BPM" if current_hr else "Calibrating..."
                 roi_count = payload["roi_count"]
                 arousal_str = f"{raw_arousal:.2f}" if raw_arousal is not None else "UNAVAILABLE"
-                print(f"[rPPG Server ({backend_used})] Sent -> HR: {hr_str} | Arousal: {arousal_str} | Stress: {stress_label} | Quality: {quality_status} | ROIs: {roi_count}/3")
+                if backend_used == "efficientphys_onnx":
+                    roi_detail = ",".join(
+                        f"{name}={value:.1f}"
+                        for name, value in roi_hr_estimates_current.items()
+                    ) or "unavailable"
+                    raw_detail = (
+                        f"{raw_hr_bpm_current:.1f}"
+                        if raw_hr_bpm_current is not None else "unavailable"
+                    )
+                    spread_detail = (
+                        f"{roi_hr_spread_current:.1f}"
+                        if roi_hr_spread_current is not None else "unavailable"
+                    )
+                    print(
+                        f"[rPPG Server ({backend_used})] Sent -> HR: {hr_str} "
+                        f"| Raw HR: {raw_detail} | ROI HR: {roi_detail} "
+                        f"| ROI spread: {spread_detail} | SNR: {snr_db_current} "
+                        f"| At 120-BPM search edge: {near_hr_search_limit} "
+                        f"| Arousal: {arousal_str} | Stress: {stress_label} "
+                        f"| Quality: {quality_status} | ROIs: {roi_count}/3"
+                    )
+                else:
+                    print(f"[rPPG Server ({backend_used})] Sent -> HR: {hr_str} | Arousal: {arousal_str} | Stress: {stress_label} | Quality: {quality_status} | ROIs: {roi_count}/3")
 
             # Draw FULL WEBPULSE MODERN HUD OVERLAY INTERFACE
             display_frame = draw_overlay_hud(display_frame, current_hud_snapshot, bvp_history=bvp_history)
