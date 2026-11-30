@@ -8,6 +8,7 @@ not for evaluating camera-model accuracy.
 
 import argparse
 import json
+import math
 import re
 import socket
 import time
@@ -22,9 +23,11 @@ def _first_number(*values):
         if value is None:
             continue
         try:
-            return float(value)
+            number = float(value)
         except (TypeError, ValueError):
             continue
+        if math.isfinite(number):
+            return number
     return None
 
 
@@ -95,6 +98,8 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
         )
     if heart_rate is None:
         raise ValueError("Selected GOOD record has no finite heart-rate estimate.")
+    if rmssd is None:
+        raise ValueError("Selected GOOD record has no finite RMSSD/PRV estimate.")
     if roi_count != 3:
         raise ValueError(
             f"Selected record must document all 3 ROIs; found {roi_count!r}."
@@ -112,6 +117,11 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
     now_unix = time.time() if now_unix is None else float(now_unix)
     session_id = str(session.get("session_id") or path.stem)
     fixture_id = f"recorded_good_{re.sub(r'[^A-Za-z0-9_-]', '_', session_id)}_{record_index}"
+    source_timestamp = _first_number(snapshot.get("evidence_timestamp_unix"))
+    source_capture_timestamp = (
+        datetime.fromtimestamp(source_timestamp, timezone.utc).isoformat()
+        if source_timestamp is not None else record.get("timestamp_iso")
+    )
 
     return {
         "timestamp_unix": now_unix,
@@ -138,7 +148,7 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
         "evidence_fixture_id": fixture_id,
         "replay_source_session_id": session_id,
         "replay_source_record_index": record_index,
-        "replay_source_capture_timestamp": record.get("timestamp_iso"),
+        "replay_source_capture_timestamp": source_capture_timestamp,
         "replay_source_backend": backend,
     }
 
