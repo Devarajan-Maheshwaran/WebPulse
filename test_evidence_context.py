@@ -71,12 +71,19 @@ class TestEvidenceContext(unittest.TestCase):
             "replay_source_session_id": "session_test",
             "replay_source_record_index": 2,
             "replay_source_capture_timestamp": "2026-11-30T10:00:00",
+            "replay_source_backend": "efficientphys_onnx",
+            "replay_source_execution_provider": "CPUExecutionProvider",
         })
         result = build_evidence_context(state, now_unix=101.0)
         self.assertEqual(result["evidence_source"], "recorded_sensor_replay")
         self.assertEqual(result["evidence_fixture_id"], "recorded_good_sample_1")
         self.assertEqual(result["replay_source_session_id"], "session_test")
         self.assertEqual(result["replay_source_record_index"], 2)
+        self.assertEqual(result["replay_source_backend"], "efficientphys_onnx")
+        self.assertEqual(
+            result["replay_source_execution_provider"],
+            "CPUExecutionProvider",
+        )
         self.assertEqual(
             result["replay_source_capture_timestamp"],
             "2026-11-30T10:00:00",
