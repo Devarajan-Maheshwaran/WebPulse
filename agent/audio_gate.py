@@ -17,3 +17,8 @@ def should_dispatch_speech_end_context(
         and not model_speaking
         and not playback_active
     )
+
+
+def should_record_voice_analysis(*, speaking, model_speaking, playback_active):
+    """Collect voice features only from user speech, never assistant playback."""
+    return bool(speaking and not model_speaking and not playback_active)
