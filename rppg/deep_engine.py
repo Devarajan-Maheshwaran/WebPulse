@@ -67,6 +67,12 @@ class DeepRPPGEngine:
         self.stress_smoother = StressStateSmoother()
         self._init_session()
 
+    def _reset_temporal_state(self):
+        """Prevent smoother state from leaking across disconnected signal segments."""
+        self.hr_smoother.reset()
+        self.arousal_smoother.reset()
+        self.stress_smoother.reset()
+
     def _init_session(self):
         if not os.path.exists(self.onnx_path):
             print(f"[Deep rPPG] EfficientPhys model not found: {self.onnx_path}")
@@ -135,8 +141,7 @@ class DeepRPPGEngine:
             self.bvp_buffer.clear()
             for roi_buffer in self.roi_bvp_buffers.values():
                 roi_buffer.clear()
-            self.hr_smoother.history.clear()
-            self.hr_smoother.last_smoothed = None
+            self._reset_temporal_state()
             self._last_inference_time = 0.0
             self._last_signal_update = None
             self._last_prediction_roi_names = []
@@ -149,6 +154,19 @@ class DeepRPPGEngine:
         now = time.time()
         ready = [name for name in self.REQUIRED_ROIS
                  if name in usable and len(self.frame_queues[name]) == self.frame_depth + 1]
+        if len(usable) < len(self.REQUIRED_ROIS):
+            # Partial coverage is a quality failure, not a calibration delay.
+            self.bvp_buffer.clear()
+            for roi_buffer in self.roi_bvp_buffers.values():
+                roi_buffer.clear()
+            self._last_signal_update = None
+            self._reset_temporal_state()
+            return self._result(
+                "WEAK_SIGNAL", quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", roi_names=list(usable),
+                gate_reason="partial_roi_coverage",
+            )
+
         if len(ready) < len(self.REQUIRED_ROIS):
             # A recently reacquired ROI needs a fresh temporal window; do not
             # continue presenting a previously fused estimate as current.
@@ -156,6 +174,7 @@ class DeepRPPGEngine:
             for roi_buffer in self.roi_bvp_buffers.values():
                 roi_buffer.clear()
             self._last_signal_update = None
+            self._reset_temporal_state()
             return self._result(
                 "CALIBRATING", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", roi_names=list(usable),
@@ -190,6 +209,7 @@ class DeepRPPGEngine:
                 for roi_buffer in self.roi_bvp_buffers.values():
                     roi_buffer.clear()
                 self._last_signal_update = None
+                self._reset_temporal_state()
                 return self._result(
                     "WEAK_SIGNAL", quality_meta, confidence_low=True,
                     stress="UNAVAILABLE", roi_names=list(usable),
