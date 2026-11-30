@@ -28,10 +28,13 @@ jobs:
             rppg/evidence_gate.py rppg/enhancement.py rppg/deep_engine.py \
             rppg/rppg_server.py rppg/hud.py \
             logging_/session_logger.py live_emotion_agent.py
+            fusion/train_wesad_classifier.py benchmark/analyze_ablation.py
       - name: Run focused research tests
         run: |
           python -m unittest -v \
             test_live_transcripts \
+            test_benchmark_analyzer \
+            test_wesad_training_safety \
             test_evidence_gate \
             test_evidence_context \
             test_agent_telemetry \
