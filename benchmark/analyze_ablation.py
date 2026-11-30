@@ -35,6 +35,147 @@ def percentile(values, p):
     return ordered[low] * (high - index) + ordered[high] * (index - low)
 
 
+def _bool_or_none(value):
+    if value is None or value == "":
+        return None
+    return str(value).strip().lower() in {"1", "true", "yes", "y"}
+
+
+
+EXPECTED_VARIANTS = {
+    "A": ("both", "none"),
+    "B": ("both", "raw_candidate"),
+    "C": ("both", "developer"),
+    "D": ("edge_delta", "validated"),
+    "D1": ("edge_delta", "candidate_compact"),
+    "D2": ("edge_delta", "candidate_validated"),
+    "D3": ("both", "validated"),
+}
+
+
+def _treatment_status(metadata):
+    """Check that the recorded variant actually received its assigned treatment."""
+    errors = []
+    variant = str(metadata.get("variant") or "").upper()
+    expected = EXPECTED_VARIANTS.get(variant)
+    if expected is None:
+        errors.append("unknown_variant")
+    else:
+        expected_context, expected_skill = expected
+        if str(metadata.get("context_policy") or "").lower() != expected_context:
+            errors.append("context_policy_mismatch")
+        if str(metadata.get("skill_mode") or "").lower() != expected_skill:
+            errors.append("skill_mode_mismatch")
+
+    mode = str(metadata.get("skill_mode") or "none").lower()
+    source = metadata.get("selected_skill_source")
+    selected_skill = metadata.get("selected_skill")
+    compacted = _bool_or_none(metadata.get("skill_compacted"))
+    validation_passed = _bool_or_none(metadata.get("skill_validation_passed"))
+    gate1_passed = _bool_or_none(metadata.get("skill_gate1_passed"))
+    gate2_passed = _bool_or_none(metadata.get("skill_gate2_passed"))
+
+    if mode == "none":
+        pass
+    elif mode == "developer":
+        if not selected_skill or source != "developer_designed_skill":
+            errors.append("developer_skill_not_loaded")
+        if compacted is True:
+            errors.append("unexpected_skill_compaction")
+    elif mode in {"raw_candidate", "candidate_compact", "candidate_validated", "validated"}:
+        if not selected_skill or source != "offline_generated_candidate":
+            errors.append("offline_candidate_not_loaded")
+        should_compact = mode in {"candidate_compact", "validated"}
+        if compacted is not should_compact:
+            errors.append("skill_compaction_mode_mismatch")
+        requires_validation = mode in {"candidate_validated", "validated"}
+        if requires_validation:
+            if validation_passed is not True or gate1_passed is not True or gate2_passed is not True:
+                errors.append("skill_validation_not_passed")
+        elif validation_passed is True or gate1_passed is True or gate2_passed is True:
+            errors.append("unexpected_skill_validation")
+    else:
+        errors.append("unknown_skill_mode")
+
+    if mode != "none" and _bool_or_none(metadata.get("intent_skill_update_missed")) is True:
+        errors.append("skill_intent_update_missed")
+
+    return not errors, ";".join(errors)
+
+
+
+def _completion_status(record, metadata):
+    """Classify completion and whether the intended ablation treatment was applied.
+
+    A conversation must have full transcripts, explicit server turnComplete,
+    and no interruption. A valid experimental interaction additionally needs
+    a committed context dispatch and a skill/context configuration matching
+    the pre-registered variant matrix.
+    """
+    reasons = []
+    if not str(record.get("transcript") or "").strip():
+        reasons.append("empty_input_transcript")
+    if not str(record.get("llm_response") or "").strip():
+        reasons.append("empty_response_transcript")
+    if metadata.get("input_transcript_missing") is True:
+        reasons.append("input_transcript_missing_flag")
+    if metadata.get("response_transcript_missing") is True:
+        reasons.append("response_transcript_missing_flag")
+
+    turn_complete = metadata.get("server_turn_complete_events")
+    try:
+        turn_complete = int(turn_complete)
+    except (TypeError, ValueError):
+        turn_complete = 0
+    if turn_complete < 1:
+        reasons.append("no_server_turn_complete_event")
+
+    interrupted = metadata.get("server_interrupted_events", 0)
+    try:
+        interrupted = int(interrupted or 0)
+    except (TypeError, ValueError):
+        interrupted = 1
+    if interrupted > 0:
+        reasons.append("server_interruption_recorded")
+
+    completed = not reasons
+    dispatch_committed = _bool_or_none(
+        metadata.get("context_dispatch_committed")
+    ) is True
+    treatment_applied, treatment_reason = _treatment_status(metadata)
+    experiment_reasons = list(reasons)
+    if not dispatch_committed:
+        experiment_reasons.append("context_not_submitted")
+    if not treatment_applied:
+        experiment_reasons.extend(
+            item for item in treatment_reason.split(";") if item
+        )
+
+    return {
+        "completed_interaction": completed,
+        "experiment_valid_interaction": (
+            completed and dispatch_committed and treatment_applied
+        ),
+        "completion_exclusion_reason": ";".join(reasons),
+        "experiment_exclusion_reason": ";".join(experiment_reasons),
+        "variant_configuration_matches_design": not any(
+            item in treatment_reason.split(";")
+            for item in {"unknown_variant", "context_policy_mismatch", "skill_mode_mismatch"}
+        ),
+        "skill_treatment_applied": not any(
+            item in treatment_reason.split(";")
+            for item in {
+                "developer_skill_not_loaded", "unexpected_skill_compaction",
+                "offline_candidate_not_loaded", "skill_compaction_mode_mismatch",
+                "skill_validation_not_passed", "unexpected_skill_validation",
+                "unknown_skill_mode", "skill_intent_update_missed",
+            }
+        ),
+        "skill_treatment_exclusion_reason": treatment_reason,
+        "context_dispatch_committed": dispatch_committed,
+    }
+
+
 def collect_records(session_dir, review_labels=None):
     review_labels = review_labels or {}
     rows = []
@@ -42,26 +183,35 @@ def collect_records(session_dir, review_labels=None):
         with path.open("r", encoding="utf-8") as handle:
             session = json.load(handle)
         session_id = str(session.get("session_id", path.stem))
+        experiment_metadata = session.get("experiment_metadata") or {}
         for turn_index, record in enumerate(session.get("records", []), start=1):
             metadata = record.get("interaction_metadata") or {}
             usage = metadata.get("usage_delta_since_previous_log") or {}
             review = review_labels.get((session_id, turn_index), {})
+            effective_metadata = dict(experiment_metadata)
+            effective_metadata.update(metadata)
+            status = _completion_status(record, effective_metadata)
             rows.append({
                 "session_id": session_id,
                 "turn_index": turn_index,
-                "variant": metadata.get("variant", "unlabeled"),
-                "context_policy": metadata.get("context_policy"),
-                "skill_mode": metadata.get("skill_mode"),
-                "scenario_id": metadata.get("scenario_id", session.get("experiment_metadata", {}).get("scenario_id")),
-                "repetition": metadata.get("repetition", session.get("experiment_metadata", {}).get("repetition")),
-                "run_order": metadata.get("run_order", session.get("experiment_metadata", {}).get("run_order")),
-                "prompt_version": metadata.get("prompt_version", session.get("experiment_metadata", {}).get("prompt_version")),
-                "rppg_backend_requested": metadata.get("rppg_backend_requested", session.get("experiment_metadata", {}).get("rppg_backend")),
+                "variant": metadata.get("variant", experiment_metadata.get("variant", "unlabeled")),
+                "context_policy": metadata.get("context_policy", experiment_metadata.get("context_policy")),
+                "skill_mode": metadata.get("skill_mode", experiment_metadata.get("skill_mode")),
+                "scenario_id": metadata.get("scenario_id", experiment_metadata.get("scenario_id")),
+                "repetition": metadata.get("repetition", experiment_metadata.get("repetition")),
+                "run_order": metadata.get("run_order", experiment_metadata.get("run_order")),
+                "prompt_version": metadata.get("prompt_version", experiment_metadata.get("prompt_version")),
+                "rppg_backend_requested": metadata.get("rppg_backend_requested", experiment_metadata.get("rppg_backend")),
                 "rppg_backend_actual": metadata.get("rppg_backend_actual"),
                 "selected_skill": metadata.get("selected_skill"),
                 "selected_skill_source": metadata.get("selected_skill_source"),
+                "skill_compacted": _bool_or_none(metadata.get("skill_compacted")),
+                "skill_validation_passed": _bool_or_none(metadata.get("skill_validation_passed")),
+                "skill_gate1_passed": _bool_or_none(metadata.get("skill_gate1_passed")),
+                "skill_gate2_passed": _bool_or_none(metadata.get("skill_gate2_passed")),
                 "intent_skill_update_missed": _bool_or_none(metadata.get("intent_skill_update_missed")),
                 "detected_skill_after_response_started": metadata.get("detected_skill_after_response_started"),
+                "context_dispatch_committed": _bool_or_none(metadata.get("context_dispatch_committed")),
                 "context_messages_sent": metadata.get("context_messages_sent"),
                 "context_payload_bytes": metadata.get("context_payload_bytes"),
                 "first_audio_ms": metadata.get("first_audio_after_local_vad_ms"),
@@ -69,17 +219,32 @@ def collect_records(session_dir, review_labels=None):
                 "response_tokens": usage.get("responseTokenCount"),
                 "total_tokens": usage.get("totalTokenCount"),
                 "cached_tokens": usage.get("cachedContentTokenCount"),
-                "success": _bool_or_none(review.get("success")),
-                "unsupported_claim": _bool_or_none(review.get("unsupported_claim")),
-                "correct_abstention": _bool_or_none(review.get("correct_abstention")),
+                "server_turn_complete_events": metadata.get("server_turn_complete_events"),
+                "server_interrupted_events": metadata.get("server_interrupted_events"),
+                "input_transcript_missing": _bool_or_none(metadata.get("input_transcript_missing")),
+                "response_transcript_missing": _bool_or_none(metadata.get("response_transcript_missing")),
+                "completed_interaction": status["completed_interaction"],
+                "experiment_valid_interaction": status["experiment_valid_interaction"],
+                "context_dispatch_committed": status["context_dispatch_committed"],
+                "variant_configuration_matches_design": status["variant_configuration_matches_design"],
+                "skill_treatment_applied": status["skill_treatment_applied"],
+                "skill_treatment_exclusion_reason": status["skill_treatment_exclusion_reason"],
+                "completion_exclusion_reason": status["completion_exclusion_reason"],
+                "experiment_exclusion_reason": status["experiment_exclusion_reason"],
+                "success": (
+                    _bool_or_none(review.get("success"))
+                    if status["experiment_valid_interaction"] else None
+                ),
+                "unsupported_claim": (
+                    _bool_or_none(review.get("unsupported_claim"))
+                    if status["experiment_valid_interaction"] else None
+                ),
+                "correct_abstention": (
+                    _bool_or_none(review.get("correct_abstention"))
+                    if status["experiment_valid_interaction"] else None
+                ),
             })
     return rows
-
-
-def _bool_or_none(value):
-    if value is None or value == "":
-        return None
-    return str(value).strip().lower() in {"1", "true", "yes", "y"}
 
 
 def summarize(rows):
@@ -92,8 +257,10 @@ def summarize(rows):
         def vals(key):
             return [float(r[key]) for r in items if r.get(key) is not None]
 
-        successful = [r for r in items if r.get("success") is True]
-        reviewed = [r for r in items if r.get("success") is not None]
+        complete_items = [r for r in items if r.get("completed_interaction") is True]
+        valid_items = [r for r in items if r.get("experiment_valid_interaction") is True]
+        successful = [r for r in valid_items if r.get("success") is True]
+        reviewed = [r for r in valid_items if r.get("success") is not None]
         total_tokens = sum(vals("total_tokens")) if vals("total_tokens") else None
         prompt_tokens = sum(vals("prompt_tokens")) if vals("prompt_tokens") else None
         response_tokens = sum(vals("response_tokens")) if vals("response_tokens") else None
@@ -102,6 +269,10 @@ def summarize(rows):
         results.append({
             "variant": variant,
             "interactions": len(items),
+            "completed_interactions": len(complete_items),
+            "excluded_incomplete_interactions": len(items) - len(complete_items),
+            "valid_experiment_interactions": len(valid_items),
+            "excluded_invalid_experiment_interactions": len(complete_items) - len(valid_items),
             "reviewed_interactions": len(reviewed),
             "successful_interactions": len(successful),
             "success_rate": (
@@ -119,8 +290,8 @@ def summarize(rows):
             ),
             "first_audio_p50_ms": percentile(vals("first_audio_ms"), 0.50),
             "first_audio_p95_ms": percentile(vals("first_audio_ms"), 0.95),
-            "unsupported_claim_rate": _flag_rate(items, "unsupported_claim"),
-            "correct_abstention_rate": _flag_rate(items, "correct_abstention"),
+            "unsupported_claim_rate": _flag_rate(valid_items, "unsupported_claim"),
+            "correct_abstention_rate": _flag_rate(valid_items, "correct_abstention"),
         })
     return results
 
@@ -153,6 +324,7 @@ def main():
     results = summarize(rows)
     write_summary(results, args.output)
     print(f"Analysed {len(rows)} interaction records across {len(results)} variants.")
+    print("Incomplete turns and turns without a committed context dispatch remain visible but are excluded from treatment success metrics.")
     print(f"Summary written to {args.output}")
     print("Token counts are session-metadata deltas, not USD cost; cache fields may be absent.")
 

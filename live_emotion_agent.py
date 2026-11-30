@@ -21,8 +21,18 @@ from dotenv import load_dotenv
 
 from audio.valence import estimate_voice_valence, extract_audio_features
 from agent.evidence_context import build_evidence_context
-from agent.skills import get_active_skill, render_skill, select_skill_name
-from agent.telemetry import extract_usage_snapshot, usage_snapshot_delta
+from agent.skills import (
+    get_active_skill,
+    render_skill,
+    select_skill_name,
+    skill_context_fields,
+    skill_routing_enabled,
+)
+from agent.telemetry import (
+    extract_usage_snapshot, usage_snapshot_delta,
+    context_dispatch_signature, should_send_context,
+    send_context_and_record,
+)
 from agent.transcripts import merge_transcript_text, read_transcript
 from logging_.session_logger import SessionLogger
 
@@ -527,43 +537,20 @@ class GeminiLiveEmotionAgent:
         )
         # Include skill selection in the delta signature so a completed
         # transcript can select a more specific skill at speech end.
-        context["selected_skill"] = skill_name
+        # Variant A remains a true no-skill baseline; only skill-enabled
+        # variants receive a model-facing routing label.
+        context.update(skill_context_fields(self._skill_mode, skill_name))
 
-        # Preserve the exact evidence snapshot that accompanies this context
-        # update. Response-time logs must not substitute a newer sensor value
-        # observed after Gemini has already received its prompt context.
+        # Freeze the evidence and telemetry associated with this candidate
+        # context, but commit it only after the WebSocket send succeeds.
         answer_fused = self._fused_from_context(context)
         answer_summary = self._build_scored_context(answer_fused)
-        self._interaction_telemetry.update({
-            "answer_time_evidence_snapshot": dict(context),
-            "answer_time_raw_signal_summary": answer_summary,
-            "answer_time_arousal": answer_fused.get("arousal"),
-            "answer_time_valence": answer_fused.get("valence"),
-            "answer_time_emotion_label": answer_fused.get("label"),
-            "answer_time_context_reason": reason,
-            "input_transcript_at_context_send": self._input_text,
-            "answer_time_rppg_diagnostics": {
-                "snr_db": self.current_state.get("snr_db"),
-                "raw_heart_rate_bpm": self.current_state.get("raw_heart_rate_bpm"),
-                "roi_hr_estimates_bpm": self.current_state.get("roi_hr_estimates_bpm"),
-                "roi_hr_spread_bpm": self.current_state.get("roi_hr_spread_bpm"),
-                "near_hr_search_limit": self.current_state.get("near_hr_search_limit"),
-                "runtime_backend": self.current_state.get("backend_used"),
-                "execution_provider": self.current_state.get("execution_provider"),
-                "roi_count": self.current_state.get("roi_count"),
-            },
-        })
+        signature = context_dispatch_signature(context)
 
-        # Evidence age changes continuously; it is logged but excluded from
-        # semantic delta detection to avoid resending unchanged measurements.
-        signature = tuple(sorted(
-            (key, value) for key, value in context.items()
-            if key != "evidence_age_seconds"
-        ))
-        if not force and signature == self._last_state_signature:
+        if not should_send_context(
+            context, self._last_state_signature, force=force
+        ):
             return
-        self._last_state_signature = signature
-        self._last_state_sent = now
 
         skill = get_active_skill(skill_name, mode=self._skill_mode)
         skill_text = render_skill(skill) if skill else ""
@@ -584,26 +571,53 @@ class GeminiLiveEmotionAgent:
         # Count the exact UTF-8 JSON message handed to websockets.send().
         # This excludes WebSocket frame/TLS transport overhead.
         encoded_size = len(json.dumps(context_payload).encode("utf-8"))
-        self._interaction_telemetry["context_messages_sent"] = (
-            self._interaction_telemetry.get("context_messages_sent", 0) + 1
+        validation = skill.get("validation", {}) if skill else {}
+        gate1 = validation.get("gate1_faithfulness", {})
+        gate2 = validation.get("gate2_policy_contract", {})
+        dispatch_metadata = {
+            "skill_mode": self._skill_mode,
+            "skill_compacted": (
+                bool(skill.get("compacted", False)) if skill else None
+            ),
+            "skill_validation_passed": validation.get("promote") if validation else None,
+            "skill_gate1_passed": gate1.get("passed") if gate1 else None,
+            "skill_gate2_passed": gate2.get("passed") if gate2 else None,
+            "answer_time_evidence_snapshot": dict(context),
+            "answer_time_raw_signal_summary": answer_summary,
+            "answer_time_arousal": answer_fused.get("arousal"),
+            "answer_time_valence": answer_fused.get("valence"),
+            "answer_time_emotion_label": answer_fused.get("label"),
+            "answer_time_context_reason": reason,
+            "input_transcript_at_context_send": self._input_text,
+            "answer_time_rppg_diagnostics": {
+                "snr_db": self.current_state.get("snr_db"),
+                "raw_heart_rate_bpm": self.current_state.get("raw_heart_rate_bpm"),
+                "roi_hr_estimates_bpm": self.current_state.get("roi_hr_estimates_bpm"),
+                "roi_hr_spread_bpm": self.current_state.get("roi_hr_spread_bpm"),
+                "near_hr_search_limit": self.current_state.get("near_hr_search_limit"),
+                "runtime_backend": self.current_state.get("backend_used"),
+                "execution_provider": self.current_state.get("execution_provider"),
+                "roi_count": self.current_state.get("roi_count"),
+            },
+            "selected_skill": skill_name if skill else None,
+            "selected_skill_source": (
+                skill.get("candidate_source") if skill else None
+            ),
+            "signal_quality": context.get("signal_quality"),
+            "evidence_age_seconds": context.get("evidence_age_seconds"),
+            "context_dispatch_committed": True,
+        }
+        await send_context_and_record(
+            self._send,
+            ws,
+            context_payload,
+            self._interaction_telemetry,
+            payload_bytes=encoded_size,
+            dispatch_metadata=dispatch_metadata,
         )
-        self._interaction_telemetry["context_payload_bytes"] = (
-            self._interaction_telemetry.get("context_payload_bytes", 0) + encoded_size
-        )
-        self._interaction_telemetry["context_payload_bytes_scope"] = (
-            "serialized_clientContent_json_utf8_excluding_wire_overhead"
-        )
-        self._interaction_telemetry["selected_skill"] = skill_name if skill else None
-        self._interaction_telemetry["selected_skill_source"] = (
-            skill.get("candidate_source") if skill else None
-        )
-        self._interaction_telemetry["signal_quality"] = context.get("signal_quality")
-        self._interaction_telemetry["evidence_age_seconds"] = context.get("evidence_age_seconds")
-        # Metadata is deliberately sent as an incomplete client turn. It
-        # updates context without creating a fresh user turn or allowing the
-        # model to answer telemetry by itself. User audio remains the only
-        # trigger for a response.
-        await self._send(ws, context_payload)
+        # The deduplication baseline must also reflect a successful send only.
+        self._last_state_signature = signature
+        self._last_state_sent = time.monotonic()
         fused = self._fused_from_context(context)
         await self.hud.update({
             "valence": fused["valence"],
@@ -777,28 +791,31 @@ class GeminiLiveEmotionAgent:
                 self._input_text = self._merge_text(self._input_text, input_text)
                 await self.hud.update({"transcript": self._input_text})
 
-                current_context = self._latest_memory_context()
-                desired_skill = select_skill_name(
-                    current_context.get("signal_quality"),
-                    user_text=self._input_text,
-                )
-                selected_skill = self._interaction_telemetry.get("selected_skill")
-                if desired_skill != selected_skill:
-                    if not self._model_speaking and not self._output_text:
-                        # Input transcription arrives asynchronously. Refresh
-                        # the skill after intent becomes visible, even when
-                        # edge_delta would otherwise suppress an unchanged
-                        # sensor snapshot.
-                        await self._send_latest_context(
-                            ws, force=True, reason="intent_update"
-                        )
-                    else:
-                        self._interaction_telemetry[
-                            "intent_skill_update_missed"
-                        ] = True
-                        self._interaction_telemetry[
-                            "detected_skill_after_response_started"
-                        ] = desired_skill
+                # A is intentionally a no-skill baseline, so late skill routing
+                # is not applicable and must not be logged as a routing failure.
+                if skill_routing_enabled(self._skill_mode):
+                    current_context = self._latest_memory_context()
+                    desired_skill = select_skill_name(
+                        current_context.get("signal_quality"),
+                        user_text=self._input_text,
+                    )
+                    selected_skill = self._interaction_telemetry.get("selected_skill")
+                    if desired_skill != selected_skill:
+                        if not self._model_speaking and not self._output_text:
+                            # Input transcription arrives asynchronously. Refresh
+                            # the skill after intent becomes visible, even when
+                            # edge_delta would otherwise suppress an unchanged
+                            # sensor snapshot.
+                            await self._send_latest_context(
+                                ws, force=True, reason="intent_update"
+                            )
+                        else:
+                            self._interaction_telemetry[
+                                "intent_skill_update_missed"
+                            ] = True
+                            self._interaction_telemetry[
+                                "detected_skill_after_response_started"
+                            ] = desired_skill
 
             if output_text:
                 self._output_text = self._merge_text(self._output_text, output_text)

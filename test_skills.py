@@ -12,6 +12,8 @@ from agent.skills import (
     evaluate_response_text,
     render_skill,
     get_active_skill,
+    skill_routing_enabled,
+    skill_context_fields,
 )
 
 
@@ -172,6 +174,20 @@ class TestSkillGates(unittest.TestCase):
         candidate["policy"]["do_not_infer_sensor_mood"] = False
         result = evaluate_skill_scenarios(candidate, SCENARIOS)
         self.assertFalse(result["passed"])
+
+    def test_none_mode_does_not_leak_skill_routing_metadata(self):
+        self.assertFalse(skill_routing_enabled("none"))
+        self.assertEqual(
+            skill_context_fields("none", "physiology_explanation"),
+            {},
+        )
+
+    def test_enabled_skill_modes_include_routing_metadata(self):
+        self.assertTrue(skill_routing_enabled("validated"))
+        self.assertEqual(
+            skill_context_fields("validated", "physiology_explanation"),
+            {"selected_skill": "physiology_explanation"},
+        )
 
 
 if __name__ == "__main__":

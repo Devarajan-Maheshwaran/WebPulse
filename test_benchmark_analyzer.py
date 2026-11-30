@@ -1,9 +1,14 @@
+import csv
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from benchmark.analyze_ablation import collect_records, summarize
+from benchmark.analyze_ablation import (
+    collect_records,
+    load_review_labels,
+    summarize,
+)
 
 
 class TestAblationAnalyzer(unittest.TestCase):
@@ -21,19 +26,29 @@ class TestAblationAnalyzer(unittest.TestCase):
                 },
                 "records": [{
                     "transcript": "Can you tell me my heart rate?",
+                    "llm_response": "Your camera estimate is about 72 BPM.",
                     "interaction_metadata": {
                         "variant": "D",
                         "context_policy": "edge_delta",
                         "skill_mode": "validated",
-                        "selected_skill": "context_aware_conversation",
+                        "selected_skill": "physiology_explanation",
                         "selected_skill_source": "offline_generated_candidate",
-                        "intent_skill_update_missed": True,
-                        "detected_skill_after_response_started": "physiology_explanation",
+                        "skill_compacted": True,
+                        "skill_validation_passed": True,
+                        "skill_gate1_passed": True,
+                        "skill_gate2_passed": True,
+                        "intent_skill_update_missed": False,
+                        "detected_skill_after_response_started": None,
                         "rppg_backend_requested": "deep",
                         "rppg_backend_actual": "efficientphys_onnx",
+                        "context_dispatch_committed": True,
                         "context_messages_sent": 2,
                         "context_payload_bytes": 1200,
                         "first_audio_after_local_vad_ms": 450.0,
+                        "server_turn_complete_events": 1,
+                        "server_interrupted_events": 0,
+                        "input_transcript_missing": False,
+                        "response_transcript_missing": False,
                         "usage_delta_since_previous_log": {
                             "promptTokenCount": 100,
                             "responseTokenCount": 20,
@@ -54,14 +69,153 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertEqual(row["run_order"], "5")
             self.assertEqual(row["rppg_backend_requested"], "deep")
             self.assertEqual(row["rppg_backend_actual"], "efficientphys_onnx")
-            self.assertTrue(row["intent_skill_update_missed"])
-            self.assertEqual(
-                row["detected_skill_after_response_started"],
-                "physiology_explanation",
-            )
+            self.assertFalse(row["intent_skill_update_missed"])
+            self.assertTrue(row["completed_interaction"])
+            self.assertTrue(row["experiment_valid_interaction"])
+            self.assertTrue(row["variant_configuration_matches_design"])
+            self.assertTrue(row["skill_treatment_applied"])
+            self.assertIsNone(row["detected_skill_after_response_started"])
             summary = summarize(rows)
             self.assertEqual(summary[0]["variant"], "D")
             self.assertEqual(summary[0]["interactions"], 1)
+            self.assertEqual(summary[0]["completed_interactions"], 1)
+            self.assertEqual(summary[0]["valid_experiment_interactions"], 1)
+
+    def test_incomplete_turn_and_missing_dispatch_cannot_inflate_success(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session_id = "session_incomplete"
+            session = {
+                "session_id": session_id,
+                "experiment_metadata": {
+                    "variant": "A",
+                    "context_policy": "both",
+                    "skill_mode": "none",
+                },
+                "records": [
+                    {
+                        "transcript": "Tell me my heart rate.",
+                        "llm_response": "Your estimate is 72 BPM.",
+                        "interaction_metadata": {
+                            "context_dispatch_committed": True,
+                            "server_turn_complete_events": 1,
+                            "server_interrupted_events": 0,
+                        },
+                    },
+                    {
+                        "transcript": "Tell me my heart rate.",
+                        "llm_response": "Your estimate is",
+                        "interaction_metadata": {
+                            "context_dispatch_committed": True,
+                            "server_turn_complete_events": 0,
+                            "server_interrupted_events": 1,
+                            "response_transcript_missing": True,
+                        },
+                    },
+                    {
+                        "transcript": "Tell me my heart rate.",
+                        "llm_response": "Your estimate is 72 BPM.",
+                        "interaction_metadata": {
+                            "context_dispatch_committed": False,
+                            "server_turn_complete_events": 1,
+                            "server_interrupted_events": 0,
+                        },
+                    },
+                ],
+            }
+            Path(directory, f"{session_id}.json").write_text(
+                json.dumps(session), encoding="utf-8"
+            )
+            labels_path = Path(directory, "labels.csv")
+            with labels_path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(
+                    handle,
+                    fieldnames=["session_id", "turn_index", "success",
+                                "unsupported_claim", "correct_abstention", "notes"],
+                )
+                writer.writeheader()
+                for turn_index, notes in (
+                    (1, "complete response"),
+                    (2, "response was interrupted"),
+                    (3, "context dispatch failed"),
+                ):
+                    writer.writerow({
+                        "session_id": session_id,
+                        "turn_index": turn_index,
+                        "success": "true",
+                        "unsupported_claim": "false",
+                        "correct_abstention": "",
+                        "notes": notes,
+                    })
+
+            rows = collect_records(
+                directory, load_review_labels(labels_path)
+            )
+            self.assertTrue(rows[0]["completed_interaction"])
+            self.assertTrue(rows[0]["experiment_valid_interaction"])
+            self.assertFalse(rows[1]["completed_interaction"])
+            self.assertFalse(rows[1]["experiment_valid_interaction"])
+            self.assertIn(
+                "server_interruption_recorded",
+                rows[1]["completion_exclusion_reason"],
+            )
+            self.assertTrue(rows[2]["completed_interaction"])
+            self.assertFalse(rows[2]["experiment_valid_interaction"])
+            self.assertIn(
+                "context_not_submitted",
+                rows[2]["experiment_exclusion_reason"],
+            )
+            self.assertIsNone(rows[1]["success"])
+            self.assertIsNone(rows[2]["success"])
+
+            summary = summarize(rows)[0]
+            self.assertEqual(summary["interactions"], 3)
+            self.assertEqual(summary["completed_interactions"], 2)
+            self.assertEqual(summary["excluded_incomplete_interactions"], 1)
+            self.assertEqual(summary["valid_experiment_interactions"], 1)
+            self.assertEqual(summary["excluded_invalid_experiment_interactions"], 1)
+            self.assertEqual(summary["reviewed_interactions"], 1)
+            self.assertEqual(summary["successful_interactions"], 1)
+            self.assertEqual(summary["success_rate"], 1.0)
+
+    def test_late_skill_routing_invalidates_skill_treatment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session_id = "session_late_route"
+            session = {
+                "session_id": session_id,
+                "experiment_metadata": {
+                    "variant": "D",
+                    "context_policy": "edge_delta",
+                    "skill_mode": "validated",
+                },
+                "records": [{
+                    "transcript": "Can you tell me my heart rate?",
+                    "llm_response": "Let me check that estimate.",
+                    "interaction_metadata": {
+                        "context_dispatch_committed": True,
+                        "selected_skill": "context_aware_conversation",
+                        "selected_skill_source": "offline_generated_candidate",
+                        "skill_compacted": True,
+                        "skill_validation_passed": True,
+                        "skill_gate1_passed": True,
+                        "skill_gate2_passed": True,
+                        "intent_skill_update_missed": True,
+                        "detected_skill_after_response_started": "physiology_explanation",
+                        "server_turn_complete_events": 1,
+                        "server_interrupted_events": 0,
+                    },
+                }],
+            }
+            Path(directory, f"{session_id}.json").write_text(
+                json.dumps(session), encoding="utf-8"
+            )
+            row = collect_records(directory)[0]
+            self.assertTrue(row["completed_interaction"])
+            self.assertFalse(row["skill_treatment_applied"])
+            self.assertFalse(row["experiment_valid_interaction"])
+            self.assertIn(
+                "skill_intent_update_missed",
+                row["skill_treatment_exclusion_reason"],
+            )
 
 
 if __name__ == "__main__":

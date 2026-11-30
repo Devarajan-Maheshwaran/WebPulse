@@ -25,17 +25,44 @@ agent variants. Use the same model, voice, prompt, hardware, and environment.
 | D2 | D2 | `edge_delta` | `candidate_validated` | Validation retained, compaction removed |
 | D3 | D3 | `both` | `validated` | Full validated/compacted skill, no delta pruning |
 
-B, D, D1, D2, and D3 require actual offline-generated JSON candidates in
-`agent/skill_candidates/`. Do not substitute hand-written developer skills
-and label them agent-generated. Candidate generation must use real,
-consented session traces; no synthetic or invented "past failures". The runtime
-logs `selected_skill_source`; exclude or relabel any D/D3 run that reports
-`developer_fallback` rather than `offline_generated_candidate`.
+B, D, D1, D2, and D3 load the checked-in offline candidate JSON files in
+`agent/skill_candidates/`. The `offline_generated_candidate` source label
+currently identifies the loader path; it does not independently prove that
+the runtime generated a skill, nor does the repository contain an automated
+trace-to-skill generation pipeline or a persistent promotion-to-memory
+workflow. The candidate files do not include stable source-trace IDs,
+generation prompts, or a reproducible generator. Describe them as offline
+candidate JSON artifacts; do not claim verified trace provenance or
+online/automatic skill learning.
 
 `edge_delta` still sends a fresh snapshot at speech start and sends at speech
 end if the underlying evidence/skill selection changed, or if the previous
 snapshot is at least two seconds old. This prevents the delta policy from
 reusing stale answer-time evidence.
+
+## Skill validation and compaction: implementation boundary
+
+The current two checks are deliberately narrower than full natural-language
+functional validation:
+
+- Gate 1 (`check_faithfulness`) checks that required invariant identifiers
+  and corresponding policy booleans are present. It is a structural/policy
+  check, not a semantic proof that arbitrary rewritten instructions preserve
+  meaning.
+- Gate 2 (`evaluate_skill_scenarios`) evaluates the candidate's declared
+  policy fields against four deterministic GOOD/WEAK_SIGNAL/CALIBRATING/
+  UNAVAILABLE cases. It does not execute Gemini responses or evaluate held-out
+  natural-language conversations.
+- `compact_skill()` removes optional reference strings while retaining the
+  core rules and invariants. It is a small ablation operation, not a
+  reproduction of SkillReducer's routing-description optimization,
+  delta-debugging, or progressive-disclosure pipeline.
+- Candidate JSON is loaded from disk at runtime. Automatic generation from
+  past sessions and persistent promotion to memory are not implemented.
+
+Accordingly, report these as structural faithfulness checks, deterministic
+policy-contract checks, and optional-reference compaction. The response-text
+filter remains a red-flag heuristic; human review is required.
 
 ## Runtime setup
 
@@ -122,6 +149,15 @@ The logger records:
 - Evidence quality, freshness, selected skill, and final response.
 
 Use `benchmark/review_labels.csv` to manually label each recorded interaction.
+The analyzer keeps all raw records visible, but a record is eligible for
+response-success and safety rates only when it has non-empty input and output
+transcripts, an explicit server `turnComplete` event, no recorded interruption,
+a committed context dispatch, and a treatment matching the pre-registered
+variant matrix. For skill-enabled variants it also checks skill source,
+compaction state, validation-gate outcomes, and missed intent routing. Incomplete
+and treatment-invalid records are excluded from those rates and carry explicit
+exclusion reasons. Tokens remain
+reported across all recorded attempts so failed attempts are not hidden.
 The response filter in `agent/skills.py` is a conservative red-flag check, not
 a semantic evaluator. A human should label success, unsupported claims, and
 correct abstention from transcripts.
@@ -132,8 +168,10 @@ Run:
 python benchmark/analyze_ablation.py --sessions sessions --review benchmark/review_labels.csv
 ```
 
-The analyzer reports token deltas per successful interaction, context bytes,
-and p50/p95 first-audio latency. These are not dollar costs. Do not report
+The analyzer reports completed and experiment-valid counts, token deltas
+across all attempts, success-adjusted token usage, context bytes, and p50/p95
+first-audio latency. A missing context dispatch is not a valid treatment run.
+These token counts are not dollar costs. Do not report
 `C_success` in USD unless the actual model/version, modality-level billable
 usage, and applicable prices are independently verified and applied. If
 usageMetadata does not expose a cache metric, report it as unavailable.
