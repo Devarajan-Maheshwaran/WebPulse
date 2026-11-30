@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 
-from rppg.hrv import compute_sdnn
+from rppg.hrv import compute_sdnn, estimate_heart_rate_fft
 from fusion.wesad_classifier import WESADHRVClassifier
 
 
@@ -14,6 +14,17 @@ class TestHrFeatureIntegrity(unittest.TestCase):
 
     def test_sdnn_requires_multiple_valid_intervals(self):
         self.assertIsNone(compute_sdnn(np.array([0, 30]), fps=30.0))
+
+    def test_default_fft_search_stops_at_120_bpm_but_can_be_widened(self):
+        fps = 30.0
+        time = np.arange(30 * 30) / fps
+        signal = np.sin(2.0 * np.pi * 2.1 * time)  # 126 BPM synthetic pulse
+        default_estimate = estimate_heart_rate_fft(signal, fps=fps)
+        widened_estimate = estimate_heart_rate_fft(
+            signal, fps=fps, max_bpm=150.0
+        )
+        self.assertLessEqual(default_estimate, 120.0)
+        self.assertAlmostEqual(widened_estimate, 126.0, delta=1.0)
 
     def test_missing_sdnn_does_not_get_synthesized(self):
         classifier = WESADHRVClassifier(model_path="missing_model.pkl")
