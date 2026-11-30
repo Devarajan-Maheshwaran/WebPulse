@@ -653,6 +653,11 @@ class GeminiLiveEmotionAgent:
                 candidate_context.update(
                     skill_context_fields(self._skill_mode, candidate_skill)
                 )
+                if self._input_text.strip():
+                    candidate_context["user_request_transcript"] = self._input_text
+                    candidate_context["user_task_intent"] = detect_user_task(
+                        self._input_text
+                    )
                 context_update_needed = should_send_context(
                     candidate_context,
                     self._last_state_signature,
