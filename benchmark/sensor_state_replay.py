@@ -143,6 +143,34 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
     }
 
 
+
+def list_recorded_good_sources(session_dir="sessions"):
+    """List local session records eligible to seed deterministic GOOD replay."""
+    results = []
+    for path in sorted(Path(session_dir).glob("*.json")):
+        try:
+            with path.open("r", encoding="utf-8") as handle:
+                session = json.load(handle)
+            records = session.get("records") or []
+            for record_index in range(1, len(records) + 1):
+                try:
+                    state = load_recorded_good_state(path, record_index)
+                except (ValueError, IndexError, KeyError, TypeError):
+                    continue
+                results.append({
+                    "session_file": str(path),
+                    "session_id": state["replay_source_session_id"],
+                    "record_index": record_index,
+                    "heart_rate": state["heart_rate"],
+                    "rmssd": state["hrv"],
+                    "backend": state["replay_source_backend"],
+                    "captured_at": state["replay_source_capture_timestamp"],
+                })
+        except (OSError, json.JSONDecodeError):
+            continue
+    return results
+
+
 def make_condition_fixture(condition, *, now_unix=None, recorded_good_state=None):
     """Create a fresh replay message for one of the four evidence conditions."""
     condition = str(condition).strip().lower()
@@ -289,7 +317,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--condition",
-        required=True,
         choices=("good", "calibrating", "weak", "unavailable"),
     )
     parser.add_argument("--session-file", help="Local session JSON containing a real GOOD answer-time snapshot")
@@ -298,7 +325,27 @@ def main():
     parser.add_argument("--duration", type=float, default=180.0, help="Duration in seconds; 0 runs until Ctrl+C")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5003)
+    parser.add_argument("--list-good-sources", action="store_true", help="List local recorded GOOD session records suitable for replay")
+    parser.add_argument("--sessions-dir", default="sessions", help="Directory searched by --list-good-sources")
     args = parser.parse_args()
+
+    if args.list_good_sources:
+        sources = list_recorded_good_sources(args.sessions_dir)
+        if not sources:
+            print("No eligible recorded GOOD snapshots found.")
+            print("Run one real camera interaction with fresh GOOD evidence first.")
+            return
+        print("Eligible recorded GOOD snapshots (use the session_file and record_index):")
+        for item in sources:
+            print(
+                f"file={item['session_file']} | record={item['record_index']} "
+                f"| HR={item['heart_rate']} | RMSSD={item['rmssd']} "
+                f"| backend={item['backend']} | captured={item['captured_at']}"
+            )
+        return
+
+    if not args.condition:
+        parser.error("provide --condition or --list-good-sources")
 
     run_replay(
         args.condition,
