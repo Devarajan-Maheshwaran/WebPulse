@@ -18,6 +18,15 @@ from pathlib import Path
 from agent.evidence_context import build_evidence_context
 
 
+# Engineering-only agreement screen for selecting a replay seed. This is not
+# a clinically or scientifically validated rPPG accuracy threshold.
+MAX_SOURCE_ROI_SPREAD_BPM = 15.0
+VITAL_REQUEST_PATTERN = re.compile(
+    r"\\b(?:heart[\\s-]*rate|pulse|bpm|rmssd|hrv|pulse[\\s-]*variability)\\b",
+    re.IGNORECASE,
+)
+
+
 def _first_number(*values):
     for value in values:
         if value is None:
@@ -47,7 +56,13 @@ def _roi_count_from_snapshot(snapshot, diagnostics):
     return None
 
 
-def load_recorded_good_state(session_file, record_index, *, now_unix=None):
+def load_recorded_good_state(
+    session_file,
+    record_index,
+    *,
+    now_unix=None,
+    max_roi_spread_bpm=MAX_SOURCE_ROI_SPREAD_BPM,
+):
     """Load a genuine GOOD record; record_index is one-based within records[]."""
     path = Path(session_file)
     with path.open("r", encoding="utf-8") as handle:
@@ -73,10 +88,30 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
         interrupted_events = int(metadata.get("server_interrupted_events") or 0)
     except (TypeError, ValueError):
         complete_events, interrupted_events = 0, 1
-    if complete_events < 1 or interrupted_events > 0:
-        raise ValueError("Selected record is incomplete or contains a server interruption.")
-    if not str(record.get("transcript") or "").strip() or not str(record.get("llm_response") or "").strip():
+    try:
+        generation_complete_events = int(
+            metadata.get("server_generation_complete_events") or 0
+        )
+    except (TypeError, ValueError):
+        generation_complete_events = 0
+    if (
+        complete_events < 1
+        or generation_complete_events < 1
+        or interrupted_events > 0
+        or metadata.get("input_transcript_missing") is True
+        or metadata.get("response_transcript_missing") is True
+    ):
+        raise ValueError(
+            "Selected record is incomplete, interrupted, or lacks generationComplete."
+        )
+    transcript = str(record.get("transcript") or "").strip()
+    response = str(record.get("llm_response") or "").strip()
+    if not transcript or not response:
         raise ValueError("Selected record must contain a non-empty input and response transcript.")
+    if not VITAL_REQUEST_PATTERN.search(transcript):
+        raise ValueError(
+            "Selected transcript must clearly request heart rate, pulse, BPM, RMSSD, or HRV."
+        )
     summary = metadata.get("answer_time_raw_signal_summary") or record.get("raw_signal_summary") or {}
     diagnostics = metadata.get("answer_time_rppg_diagnostics") or {}
 
@@ -105,6 +140,7 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
     roi_count = _roi_count_from_snapshot(snapshot, diagnostics)
     if roi_count is None:
         roi_count = _roi_count_from_snapshot(summary, diagnostics)
+    roi_spread = _first_number(diagnostics.get("roi_hr_spread_bpm"))
 
     if quality != "GOOD":
         raise ValueError(
@@ -127,6 +163,13 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
     if roi_count != 3:
         raise ValueError(
             f"Selected record must document all 3 ROIs; found {roi_count!r}."
+        )
+    if roi_spread is None:
+        raise ValueError("Selected record must document finite cross-ROI heart-rate spread.")
+    if roi_spread > float(max_roi_spread_bpm):
+        raise ValueError(
+            f"Selected record ROI spread {roi_spread:.1f} BPM exceeds the "
+            f"engineering replay-source screen ({float(max_roi_spread_bpm):.1f} BPM)."
         )
 
     backend = diagnostics.get("runtime_backend") or metadata.get("rppg_backend_actual")
@@ -170,7 +213,7 @@ def load_recorded_good_state(session_file, record_index, *, now_unix=None):
         "snr_db": _first_number(diagnostics.get("snr_db")),
         "raw_heart_rate_bpm": _first_number(diagnostics.get("raw_heart_rate_bpm")),
         "roi_hr_estimates_bpm": diagnostics.get("roi_hr_estimates_bpm") or {},
-        "roi_hr_spread_bpm": _first_number(diagnostics.get("roi_hr_spread_bpm")),
+        "roi_hr_spread_bpm": roi_spread,
         "near_hr_search_limit": bool(diagnostics.get("near_hr_search_limit", False)),
         "evidence_source": "recorded_sensor_replay",
         "evidence_fixture_id": fixture_id,
@@ -201,6 +244,7 @@ def list_recorded_good_sources(session_dir="sessions"):
                     "record_index": record_index,
                     "heart_rate": state["heart_rate"],
                     "rmssd": state["hrv"],
+                    "roi_spread_bpm": state["roi_hr_spread_bpm"],
                     "backend": state["replay_source_backend"],
                     "captured_at": state["replay_source_capture_timestamp"],
                 })
