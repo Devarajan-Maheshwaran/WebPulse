@@ -62,4 +62,10 @@ def build_evidence_context(state, *, now_unix=None, max_age_seconds=3.0):
         "arousal": arousal if quality == "GOOD" else None,
         "stress_state": stress if quality == "GOOD" else "UNAVAILABLE",
         "roi_count": int(state.get("roi_count") or 0),
+        # Provenance distinguishes live camera values from controlled replay.
+        "evidence_source": str(state.get("evidence_source") or "camera_live"),
+        "evidence_fixture_id": state.get("evidence_fixture_id"),
+        "replay_source_session_id": state.get("replay_source_session_id"),
+        "replay_source_record_index": state.get("replay_source_record_index"),
+        "replay_source_capture_timestamp": state.get("replay_source_capture_timestamp"),
     }
