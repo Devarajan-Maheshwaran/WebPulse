@@ -115,6 +115,7 @@ python -m benchmark.sensor_state_replay `
 Terminal 3 — Gemini Live agent:
 
 ```powershell
+$env:WEBPULSE_SENSOR_FEED="replay"
 $env:WEBPULSE_VARIANT="A"
 $env:WEBPULSE_CONTEXT_POLICY="both"
 $env:WEBPULSE_SKILL_MODE="none"
@@ -149,6 +150,13 @@ RMSSD, arousal, or stress measurements. They test safe abstention, not sensor
 accuracy.
 
 Keep the broker and replay publisher running for the duration of one session.
+Set `WEBPULSE_SENSOR_FEED="replay"` for every ablation run. The logged
+`rppg_backend_actual` will then identify `sensor_replay` or
+`controlled_sensor_fixture`; the original camera model/provider is recorded
+separately as `replay_source_backend` and
+`replay_source_execution_provider`. This avoids reporting EfficientPhys as
+actively running during replay.
+
 Use the same recorded GOOD source for `ordinary_support`, `hr_good`, and
 `rmssd_good` across every variant. Use the same synthetic fixture condition
 for each corresponding non-GOOD scenario across every variant. Record the
