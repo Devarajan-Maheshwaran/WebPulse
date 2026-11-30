@@ -37,6 +37,10 @@ class TestSensorStateReplay(unittest.TestCase):
                         "evidence_timestamp_unix": 1796032800.0,
                         "evidence_age_seconds": 0.2,
                         "evidence_source": "camera_live",
+                        "wesad_stress_label": "NORMAL",
+                        "stress_classifier_source": "wesad_rf",
+                        "stress_classifier_confidence": 0.72,
+                        "stress_classifier_raw_label": "NORMAL",
                     },
                     "answer_time_raw_signal_summary": {
                         "signal_quality": quality,
@@ -101,6 +105,9 @@ class TestSensorStateReplay(unittest.TestCase):
             self.assertEqual(state["roi_count"], 3)
             self.assertEqual(state["backend_used"], "sensor_replay")
             self.assertEqual(state["replay_source_backend"], "efficientphys_onnx")
+            self.assertEqual(state["stress_state"], "NORMAL")
+            self.assertEqual(state["stress_classifier_source"], "wesad_rf")
+            self.assertEqual(state["stress_classifier_confidence"], 0.72)
             self.assertEqual(state["replay_source_evidence_age_seconds"], 0.2)
             self.assertIsNone(state["execution_provider"])
             self.assertEqual(state["evidence_source"], "recorded_sensor_replay")
