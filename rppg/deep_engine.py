@@ -46,6 +46,10 @@ class DeepRPPGEngine:
             for name in ("forehead", "left_cheek", "right_cheek")
         }
         self.bvp_buffer = collections.deque(maxlen=self.buffer_size)
+        self.roi_bvp_buffers = {
+            name: collections.deque(maxlen=self.buffer_size)
+            for name in self.REQUIRED_ROIS
+        }
         self.session = None
         self.input_name = None
         self.output_name = None
@@ -62,6 +66,12 @@ class DeepRPPGEngine:
         self.wesad_classifier = WESADHRVClassifier()
         self.stress_smoother = StressStateSmoother()
         self._init_session()
+
+    def _reset_temporal_state(self):
+        """Prevent smoother state from leaking across disconnected signal segments."""
+        self.hr_smoother.reset()
+        self.arousal_smoother.reset()
+        self.stress_smoother.reset()
 
     def _init_session(self):
         if not os.path.exists(self.onnx_path):
@@ -129,8 +139,9 @@ class DeepRPPGEngine:
             # Clear old signal history so a lost face cannot leak stale pulse
             # estimates into a later session segment.
             self.bvp_buffer.clear()
-            self.hr_smoother.history.clear()
-            self.hr_smoother.last_smoothed = None
+            for roi_buffer in self.roi_bvp_buffers.values():
+                roi_buffer.clear()
+            self._reset_temporal_state()
             self._last_inference_time = 0.0
             self._last_signal_update = None
             self._last_prediction_roi_names = []
@@ -143,11 +154,27 @@ class DeepRPPGEngine:
         now = time.time()
         ready = [name for name in self.REQUIRED_ROIS
                  if name in usable and len(self.frame_queues[name]) == self.frame_depth + 1]
+        if len(usable) < len(self.REQUIRED_ROIS):
+            # Partial coverage is a quality failure, not a calibration delay.
+            self.bvp_buffer.clear()
+            for roi_buffer in self.roi_bvp_buffers.values():
+                roi_buffer.clear()
+            self._last_signal_update = None
+            self._reset_temporal_state()
+            return self._result(
+                "WEAK_SIGNAL", quality_meta, confidence_low=True,
+                stress="UNAVAILABLE", roi_names=list(usable),
+                gate_reason="partial_roi_coverage",
+            )
+
         if len(ready) < len(self.REQUIRED_ROIS):
             # A recently reacquired ROI needs a fresh temporal window; do not
             # continue presenting a previously fused estimate as current.
             self.bvp_buffer.clear()
+            for roi_buffer in self.roi_bvp_buffers.values():
+                roi_buffer.clear()
             self._last_signal_update = None
+            self._reset_temporal_state()
             return self._result(
                 "CALIBRATING", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", roi_names=list(usable),
@@ -171,29 +198,28 @@ class DeepRPPGEngine:
                 fused = np.median(aligned, axis=0)
                 new_count = max(1, int(self.fps * self._min_inference_interval))
                 self.bvp_buffer.extend(fused[-new_count:].tolist())
+                for name in self.REQUIRED_ROIS:
+                    self.roi_bvp_buffers[name].extend(
+                        predictions[name][-new_count:].tolist()
+                    )
                 self._last_signal_update = now
             else:
                 # Never combine a partial/failed inference with older fused data.
                 self.bvp_buffer.clear()
+                for roi_buffer in self.roi_bvp_buffers.values():
+                    roi_buffer.clear()
                 self._last_signal_update = None
+                self._reset_temporal_state()
                 return self._result(
                     "WEAK_SIGNAL", quality_meta, confidence_low=True,
                     stress="UNAVAILABLE", roi_names=list(usable),
                     gate_reason="roi_inference_incomplete",
                 )
 
-        if len(usable) < len(self.REQUIRED_ROIS):
-            self.bvp_buffer.clear()
-            self._last_signal_update = None
-            return self._result(
-                "WEAK_SIGNAL", quality_meta, confidence_low=True,
-                stress="UNAVAILABLE", roi_names=list(usable),
-                gate_reason="partial_roi_coverage",
-            )
-
         signal = np.asarray(self.bvp_buffer, dtype=np.float64)
         required_samples = int(self.fps * 4)
         if len(signal) < required_samples:
+            self._reset_temporal_state()
             return self._result(
                 "CALIBRATING", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", roi_names=list(usable),
@@ -202,6 +228,7 @@ class DeepRPPGEngine:
 
         if (self._last_signal_update is None
                 or now - self._last_signal_update > self.max_signal_age_seconds):
+            self._reset_temporal_state()
             return self._result(
                 "WEAK_SIGNAL", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", roi_names=list(usable),
@@ -210,6 +237,7 @@ class DeepRPPGEngine:
 
         if (quality_meta.get("is_low_light")
                 and float(quality_meta.get("mean_brightness", 0.0)) < 24.0):
+            self._reset_temporal_state()
             return self._result(
                 "WEAK_SIGNAL", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", roi_names=list(usable),
@@ -235,6 +263,7 @@ class DeepRPPGEngine:
             minimum_snr_db=min_snr_db,
         )
         if decision.status != "GOOD":
+            self._reset_temporal_state()
             return self._result(
                 decision.status, quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", snr_db=snr_db,
@@ -243,6 +272,7 @@ class DeepRPPGEngine:
 
         raw_hr = estimate_heart_rate_fft(signal, self.fps)
         if raw_hr is None:
+            self._reset_temporal_state()
             return self._result(
                 "WEAK_SIGNAL", quality_meta, confidence_low=True,
                 stress="UNAVAILABLE", snr_db=snr_db,
@@ -250,6 +280,18 @@ class DeepRPPGEngine:
             )
 
         hr = self.hr_smoother.update(raw_hr)
+        roi_hr_estimates = {}
+        for name, roi_buffer in self.roi_bvp_buffers.items():
+            if len(roi_buffer) >= required_samples:
+                roi_hr = estimate_heart_rate_fft(
+                    np.asarray(roi_buffer, dtype=np.float64), self.fps
+                )
+                if roi_hr is not None:
+                    roi_hr_estimates[name] = round(float(roi_hr), 2)
+        roi_hr_spread = (
+            round(max(roi_hr_estimates.values()) - min(roi_hr_estimates.values()), 2)
+            if len(roi_hr_estimates) >= 2 else None
+        )
         peaks = find_pulse_peaks(signal, self.fps)
         rmssd = compute_rmssd(peaks, self.fps)
         sdnn = compute_sdnn(peaks, self.fps)
@@ -265,19 +307,35 @@ class DeepRPPGEngine:
                     prediction.get("arousal_score", map_hrv_to_arousal(rmssd)),
                 )
                 arousal = self.arousal_smoother.update(temporal_arousal)
+        else:
+            # A good HR estimate does not imply enough valid peaks for HRV.
+            # Do not retain a previous segment's stress/arousal classification.
+            self.stress_smoother.reset()
+            self.arousal_smoother.reset()
 
         return self._result(
             "GOOD", quality_meta, confidence_low=False, hr=hr,
+            raw_hr=raw_hr, roi_hr_estimates=roi_hr_estimates,
+            roi_hr_spread=roi_hr_spread,
+            near_hr_search_limit=raw_hr >= 118.0,
             rmssd=rmssd, arousal=arousal, stress=stress, snr_db=snr_db,
             roi_names=list(usable), gate_reason=decision.reason,
         )
 
-    def _result(self, quality, meta, confidence_low, hr=None, rmssd=None, arousal=None,
-                stress="UNAVAILABLE", snr_db=None, roi_names=None, gate_reason=None):
+    def _result(
+        self, quality, meta, confidence_low, hr=None, raw_hr=None,
+        roi_hr_estimates=None, roi_hr_spread=None, near_hr_search_limit=False,
+        rmssd=None, arousal=None, stress="UNAVAILABLE", snr_db=None,
+        roi_names=None, gate_reason=None
+    ):
         return {
             # None means no defensible estimate exists; never substitute defaults
             # such as 70 BPM, 35 ms RMSSD, or 0.5 arousal for missing evidence.
             "heart_rate": hr,
+            "raw_heart_rate_bpm": raw_hr,
+            "roi_hr_estimates_bpm": dict(roi_hr_estimates or {}),
+            "roi_hr_spread_bpm": roi_hr_spread,
+            "near_hr_search_limit": bool(near_hr_search_limit),
             "rmssd": rmssd,
             "arousal_score": arousal,
             "stress_state": stress,

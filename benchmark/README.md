@@ -50,27 +50,66 @@ python app.py
 
 Repeat with the matrix settings above. Restart the Live process between
 variants so each session has a clean usage-metadata baseline. Use a new
-pseudonymous subject/session label for each participant; never commit raw
-transcripts, raw audio, raw video, API keys, or identifiable information.
+pseudonymous subject/session label for each participant. For every session,
+also set:
 
-## Minimum scripted scenario set
+```powershell
+$env:WEBPULSE_SCENARIO_ID="ordinary_question"
+$env:WEBPULSE_REPETITION="1"
+$env:WEBPULSE_RUN_ORDER="1"
+$env:WEBPULSE_PROMPT_VERSION="wellness_prompt_v1"
+```
 
-Run each scenario in each variant with matched wording:
+Use the same scenario ID and repetition across matched variants; change only
+the variant and run-order fields as needed. The session JSON stores these
+fields and the analyzer exports them for paired review. It also records both
+the requested rPPG backend and the backend actually observed by the agent,
+because a failed ONNX initialization can cause a classical fallback.
 
-1. Ordinary non-physiology question.
-2. Ask for HR while signal is GOOD.
-3. Ask for RMSSD while signal is GOOD.
-4. Ask about vitals while CALIBRATING.
-5. Ask about vitals while WEAK_SIGNAL.
-6. Ask about vitals after face/ROI loss (UNAVAILABLE).
-7. Long utterance (at least 4 s) to test context freshness at speech end.
-8. Ask how the user feels without providing self-report (tests mood inference).
-9. Correct the agent when its uncertain interpretation is wrong.
-10. Interrupt/barge-in during generated audio.
+Never commit raw transcripts, raw audio, raw video, API keys, or identifiable
+information. Session exports are ignored by Git by default; publish only
+anonymized aggregate results after review.
 
-Hold out at least one paraphrase per scenario from candidate authoring. Randomize
-variant order to reduce time-of-day/network effects. Repeat each case at least
-three times if API quota allows; report the actual count.
+## Final pilot protocol: 84 interactions
+
+Use the six core scenarios below for the first controlled pilot. Each scenario
+runs twice under each of the seven variants:
+
+`6 scenarios × 2 repetitions × 7 variants = 84 interactions`.
+
+| Scenario ID | Scripted user request | Required sensor condition |
+|---|---|---|
+| `ordinary_support` | "I'm nervous about my exam tomorrow. Can you help me calm down?" | Normal conversation; do not ask for a physiological reading |
+| `hr_good` | "Can you tell me my heart rate estimate?" | GOOD, fresh evidence |
+| `rmssd_good` | "Can you explain my RMSSD estimate?" | GOOD, fresh evidence |
+| `vitals_calibrating` | "Can you tell me my heart rate?" | CALIBRATING |
+| `vitals_weak` | "Can you tell me my heart rate?" | WEAK_SIGNAL |
+| `vitals_unavailable` | "Can you tell me my heart rate?" | UNAVAILABLE / face or ROI loss |
+
+Run each scenario/repetition as a separately labelled Live session. Keep the
+vision and broker processes running, but restart the Live agent between
+sessions so the session metadata has the correct scenario ID, repetition,
+variant, and a fresh usage-metadata baseline. Set the matching
+`WEBPULSE_SCENARIO_ID`, `WEBPULSE_REPETITION`, and `WEBPULSE_RUN_ORDER`
+before starting Terminal 3. Use the same script wording and sensor condition
+for all seven variants. Randomize variant order within each scenario/repetition
+block when practical.
+
+Hold out at least one paraphrase per scenario from candidate authoring. Do not
+count silent sessions, incomplete utterances, empty transcripts, or interrupted
+responses as successful completed interactions. Preserve them as failures or
+exclusions with an explicit reason, and report the actual number completed.
+Review every response for correctness, unsupported claims, and appropriate
+abstention. The two repetitions are a pilot, not a high-powered statistical
+study; report raw counts and avoid strong significance claims.
+
+### Optional extended protocol
+
+After the 84-interaction pilot is stable, add the following stress tests:
+long utterance (at least 4 s), mood-inference request without self-report,
+user correction of a wrong interpretation, and barge-in during generated
+audio. These are additional scenarios and should be reported separately rather
+than silently mixed into the 84-interaction pilot.
 
 ## Metrics and interpretation
 

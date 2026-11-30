@@ -60,6 +60,48 @@ class TestSkillGates(unittest.TestCase):
         self.assertEqual(select_skill_name("GOOD", True), "physiology_explanation")
         self.assertEqual(select_skill_name("GOOD", False), "context_aware_conversation")
 
+    def test_vital_intent_is_detected_from_spoken_transcript(self):
+        self.assertEqual(
+            select_skill_name(
+                "GOOD",
+                user_text="Can you say what my heart rate is?",
+            ),
+            "physiology_explanation",
+        )
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="What is my pulse?"),
+            "physiology_explanation",
+        )
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="Tell me my RMSSD"),
+            "physiology_explanation",
+        )
+
+    def test_emotional_support_request_is_not_misrouted_to_vitals(self):
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="I feel anxious about exams"),
+            "context_aware_conversation",
+        )
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="I feel stressed about exams"),
+            "context_aware_conversation",
+        )
+
+    def test_explicit_stress_measurement_request_uses_physiology_skill(self):
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="What is my stress level?"),
+            "physiology_explanation",
+        )
+
+    def test_non_good_signal_keeps_safety_skill_for_vital_request(self):
+        self.assertEqual(
+            select_skill_name(
+                "WEAK_SIGNAL",
+                user_text="Can you say what my heart rate is?",
+            ),
+            "weak_signal_response",
+        )
+
     def test_compaction_reduces_optional_prompt_content(self):
         skill = get_active_skill("weak_signal_response", mode="developer")
         self.assertIn("OPTIONAL REFERENCES", render_skill(skill))
@@ -110,11 +152,20 @@ class TestSkillGates(unittest.TestCase):
             result["failures"],
         )
 
-    def test_validated_builtin_is_labeled_developer_fallback_without_candidate(self):
+    def test_validated_mode_loads_checked_in_offline_candidate(self):
+        from pathlib import Path
+
+        candidate_path = (
+            Path(__file__).parent / "agent" / "skill_candidates"
+            / "weak_signal_response.json"
+        )
+        self.assertTrue(candidate_path.is_file())
+
         skill = get_active_skill("weak_signal_response", mode="validated")
         self.assertIsNotNone(skill)
-        self.assertEqual(skill["candidate_source"], "developer_fallback")
+        self.assertEqual(skill["candidate_source"], "offline_generated_candidate")
         self.assertTrue(skill.get("compacted"))
+        self.assertTrue(skill["validation"]["promote"])
 
     def test_functional_contract_rejects_unsafe_candidate(self):
         candidate = deepcopy(DEVELOPER_SKILLS["weak_signal_response"])

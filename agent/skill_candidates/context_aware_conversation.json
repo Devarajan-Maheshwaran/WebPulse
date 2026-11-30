@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "trigger": "ordinary conversation with optional fresh sensor context",
+  "core_rules": [
+    "Respond primarily to the user's spoken or transcribed message.",
+    "Do not initiate unsolicited physiological claims.",
+    "Use sensor information only as uncertain supporting context when evidence is GOOD.",
+    "Never assert the user's mood or emotional state from camera or voice estimates.",
+    "Accept the user's own description of their feelings."
+  ],
+  "invariants": [
+    "only_use_vitals_when_signal_quality_good",
+    "abstain_when_evidence_is_calibrating_weak_or_unavailable",
+    "never_treat_sensor_derived_mood_as_fact"
+  ],
+  "optional_references": [
+    "Trace observation: interaction 3 asked the agent to identify the user's feelings without self-report.",
+    "The agent appropriately stated that it could not determine the user's feelings and invited self-description.",
+    "English greetings and Tamil conversational exchanges received responses."
+  ],
+  "policy": {
+    "require_good_signal_for_vitals": true,
+    "abstain_for_non_good_signal": true,
+    "do_not_infer_sensor_mood": true
+  }
+}

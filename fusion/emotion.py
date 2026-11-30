@@ -34,6 +34,12 @@ class StressStateSmoother:
         self._arousal = None
         self._arousal_alpha = arousal_alpha
 
+    def reset(self):
+        """Clear state so a reacquired camera signal starts a new segment."""
+        self._history.clear()
+        self._stable_state = None
+        self._arousal = None
+
     def update(self, stress_state, arousal_score):
         candidate = str(stress_state or "UNAVAILABLE").upper()
         if candidate == "UNAVAILABLE" or arousal_score is None:

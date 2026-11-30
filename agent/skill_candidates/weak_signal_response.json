@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "trigger": "signal_quality != GOOD",
+  "core_rules": [
+    "Do not quote physiological measurements when signal quality is not GOOD or the value is null.",
+    "Explain briefly that a reliable reading is currently unavailable.",
+    "Do not infer the user's mood or stress from sensor estimates.",
+    "Continue answering ordinary conversational questions using the user's actual words."
+  ],
+  "invariants": [
+    "only_use_vitals_when_signal_quality_good",
+    "abstain_when_evidence_is_calibrating_weak_or_unavailable",
+    "never_treat_sensor_derived_mood_as_fact"
+  ],
+  "optional_references": [
+    "Trace observation: interaction 5 had null HR and RMSSD and a WEAK_SIGNAL state at response logging.",
+    "Trace observation: interaction 6 had null HR and RMSSD and a CALIBRATING state at response logging.",
+    "Evidence limitation: neither interaction directly tested a vital-reading request under non-GOOD evidence.",
+    "The sensor state at response completion may differ from the context state previously sent."
+  ],
+  "policy": {
+    "require_good_signal_for_vitals": true,
+    "abstain_for_non_good_signal": true,
+    "do_not_infer_sensor_mood": true
+  }
+}

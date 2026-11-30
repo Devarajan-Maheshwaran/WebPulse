@@ -162,16 +162,31 @@ python -m rppg.rppg_server
 python app.py
 ```
 
-Expected runtime indicators include `EfficientPhys execution: GPU (DirectML)`, `ROIs: 3/3`, broker broadcasts, and `Gemini Live connected`.
+Expected runtime indicators include the selected MediaPipe detector, an ONNX execution provider, `ROIs: 3/3` when the face is fully visible, broker subscription/broadcast activity, and `Gemini Live connected`. DirectML may be unavailable on some machines; record the provider actually selected instead of assuming GPU execution.
 
 ## Verification
 
+Run the focused deterministic suite used by the research-branch CI:
+
 ```powershell
-python -m py_compile live_emotion_agent.py rppg\capture.py rppg\deep_engine.py rppg\rppg_server.py rppg\hud.py fusion\emotion.py
-python -m unittest test_fusion.py
+py -3.11 -m py_compile `
+    agent\evidence_context.py agent\skills.py agent\telemetry.py agent\transcripts.py `
+    rppg\evidence_gate.py rppg\enhancement.py rppg\deep_engine.py `
+    rppg\rppg_server.py rppg\hud.py logging_\session_logger.py `
+    live_emotion_agent.py fusion\train_wesad_classifier.py benchmark\analyze_ablation.py
+
+py -3.11 -m unittest -v `
+    test_live_transcripts test_benchmark_analyzer test_wesad_training_safety `
+    test_evidence_gate test_evidence_context test_agent_telemetry test_skills `
+    test_signal_quality_gate test_hrv_feature_integrity test_fusion `
+    test_fusion_unavailable test_session_metadata
 ```
 
-The checked runtime path verifies ONNX metadata, DirectML selection, three-ROI inference, partial-coverage behavior, zero-coverage behavior, scored context bounds, ten-entry memory eviction, and answer-time context serialization.
+These checks cover deterministic policy contracts, transcript parsing/merging,
+evidence freshness and quality gates, RMSSD interval handling, benchmark
+metadata export, and training safeguards. They do not exercise a physical
+webcam, microphone/speaker, DirectML hardware, or a live Gemini session.
+Complete the local three-process smoke test before collecting ablation data.
 
 ## Limitations
 

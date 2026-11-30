@@ -27,9 +27,11 @@ env/
 .DS_Store
 Thumbs.db
 
-# Session data (may contain PII — do not commit without review)
-# Uncomment the line below to ignore all session data:
-# sessions/
+# Session data can contain speech transcripts and personal information.
+# Keep experiment exports local; only publish anonymized aggregates after review.
+sessions/*.json
+sessions/*.csv
+!sessions/.gitkeep
 
 # Whisper model cache
 *.pt

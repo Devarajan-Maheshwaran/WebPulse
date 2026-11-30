@@ -29,7 +29,8 @@ class SessionLogger:
         if not os.path.exists(self.output_dir):
             os.makedirs(self.output_dir, exist_ok=True)
 
-    def start_session(self, subject_id="subject_pilot"):
+    def start_session(self, subject_id="subject_pilot",
+                  experiment_metadata=None):
         """
         Start a new timestamped recording session.
         
@@ -39,6 +40,7 @@ class SessionLogger:
         Returns:
             str: Generated unique session ID.
         """
+        self.experiment_metadata = dict(experiment_metadata or {})
         self.subject_id = subject_id
         timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.current_session_id = f"session_{timestamp_str}_{subject_id}"
@@ -110,6 +112,7 @@ class SessionLogger:
         session_data = {
             "session_id": self.current_session_id,
             "subject_id": self.subject_id,
+            "experiment_metadata": self.experiment_metadata,
             "start_time": datetime.fromtimestamp(self.session_start_time).isoformat(),
             "duration_seconds": session_duration,
             "total_records": len(self.records),

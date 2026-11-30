@@ -29,6 +29,11 @@ class HRSmoother:
         self.history = []
         self.last_smoothed = None
 
+    def reset(self):
+        """Discard prior-segment measurements before a new signal segment."""
+        self.history.clear()
+        self.last_smoothed = None
+
     def update(self, raw_bpm):
         if raw_bpm is None or not (50.0 <= raw_bpm <= 140.0):
             return self.last_smoothed
@@ -54,6 +59,10 @@ class ArousalSmoother:
     """
     def __init__(self, alpha=0.2):
         self.alpha = alpha
+        self.last_arousal = 0.50
+
+    def reset(self):
+        """Restore the neutral initialization state for a fresh evidence segment."""
         self.last_arousal = 0.50
 
     def update(self, raw_arousal):
@@ -133,15 +142,20 @@ def compute_rmssd(peak_indices, fps):
     Compute Root Mean Square of Successive Differences (RMSSD) of inter-beat intervals (IBI).
     Formula: RMSSD = sqrt( mean( (RR_i+1 - RR_i)^2 ) )
     """
-    if len(peak_indices) < 3 or fps <= 0:
+    if len(peak_indices) < 4 or fps <= 0:
         return None
 
     rrs_ms = np.diff(peak_indices) / fps * 1000.0
-    valid_rrs = rrs_ms[(rrs_ms >= 350.0) & (rrs_ms <= 1500.0)]
-    if len(valid_rrs) < 2:
+    valid_intervals = (rrs_ms >= 350.0) & (rrs_ms <= 1500.0)
+
+    # RMSSD compares adjacent normal-to-normal intervals. Do not close gaps
+    # created by filtering an implausible interval: the two intervals on
+    # either side of an artifact are not successive beats.
+    adjacent_valid = valid_intervals[:-1] & valid_intervals[1:]
+    successive_diffs = np.diff(rrs_ms)[adjacent_valid]
+    if successive_diffs.size == 0:
         return None
 
-    successive_diffs = np.diff(valid_rrs)
     rmssd = np.sqrt(np.mean(np.square(successive_diffs)))
     return float(rmssd)
 

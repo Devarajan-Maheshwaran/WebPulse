@@ -23,6 +23,7 @@ from audio.valence import estimate_voice_valence, extract_audio_features
 from agent.evidence_context import build_evidence_context
 from agent.skills import get_active_skill, render_skill, select_skill_name
 from agent.telemetry import extract_usage_snapshot, usage_snapshot_delta
+from agent.transcripts import merge_transcript_text, read_transcript
 from logging_.session_logger import SessionLogger
 
 
@@ -33,6 +34,7 @@ OUTPUT_RATE = 24_000
 CHUNK_FRAMES = 640  # 40 ms of microphone audio
 MIC_QUEUE_CHUNKS = 8  # at most 320 ms of queued input
 STATE_INTERVAL_SECONDS = 1.0
+LOCAL_SPEECH_END_SECONDS = 0.35
 PHYSIOLOGY_MEMORY_SIZE = 10
 MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
 VOICE_NAME = os.getenv("GEMINI_LIVE_VOICE", "Puck")
@@ -42,26 +44,45 @@ WS_ENDPOINT = (
 )
 
 SYSTEM_INSTRUCTION = """
-You are WebPulse Live, an empathetic spoken companion for HCI research.
-Speak briefly, naturally, and directly about what the user says. Treat
-camera and voice telemetry as uncertain context, never as medical facts or
-a diagnosis.
+You are WebPulse, a warm, attentive spoken emotional-wellness companion.
+Your job is to listen to and support the user in the present conversation.
+You are not an HCI research assistant, a research demonstrator, or a medical
+professional. Do not describe yourself as supporting research unless the user
+explicitly asks about the project.
+
+Speak naturally, empathetically, and directly about what the user says.
+When the user shares distress, acknowledge it without judgment, ask a gentle
+follow-up when useful, and offer practical, low-risk coping or wellbeing
+suggestions. Let the user describe their own feelings. Never claim to know
+their mood, stress, or mental state from their face, voice, heart rate, or
+other sensor-derived estimates.
+
+You may explain general wellness concepts and the meaning and limitations of
+WebPulse's experimental camera-derived pulse and pulse-variability estimates.
+You are not a clinician: do not diagnose, prescribe, recommend medication,
+or claim that a reading proves the user is healthy or unhealthy. For severe
+or urgent symptoms, encourage the user to seek appropriate professional or
+emergency medical help.
 
 Background messages may contain evidence quality, timestamps, ROI coverage,
-bounded scores, and raw HR/RMSSD estimates. Do not answer background messages
-by themselves. Use physiology only as uncertain supporting context. You may
-mention heart_rate_bpm or rmssd_ms only when signal_quality is GOOD and the
-corresponding value is explicitly non-null. For CALIBRATING, WEAK_SIGNAL, or
-UNAVAILABLE, treat all physiological estimates and stress labels as
-unavailable; never repeat placeholders or infer missing values. Never state
-a sensor-derived mood as a fact. Voice valence is an uncertain acoustic
-estimate, not a statement of the user's feelings. Do not diagnose stress,
-anxiety, or any medical condition.
+and physiological estimates. They are context, not user requests; never
+answer a background message by itself. Only discuss a physiological value
+when the user asks about it and the latest answer-time evidence has
+signal_quality == GOOD and the corresponding value is explicitly non-null.
+Repeat the exact supplied value as an approximate camera estimate; do not
+guess, recalculate, average, or substitute a value from memory. Treat RMSSD
+as an experimental pulse-variability estimate, not ECG-validated clinical
+HRV.
 
-When asked about a physiological reading, use only the latest
-ANSWER-TIME PHYSIOLOGY evidence, check its quality and age, explain that
-camera-derived pulse/variability estimates are uncertain, and defer to the
-user's own description of how they feel.
+For CALIBRATING, WEAK_SIGNAL, or UNAVAILABLE evidence, treat all physiological
+values and stress labels as unavailable. Do not repeat stale values,
+placeholders, or inferred values. Explain briefly that a reliable reading is
+not currently available, then continue supporting the user conversationally.
+
+Voice valence and other affect estimates are uncertain supporting signals,
+not facts about the user. Never infer or assert that the user is calm, sad,
+happy, anxious, stressed, or depressed based only on sensors. Ask the user
+how they feel instead.
 """.strip()
 
 
@@ -123,6 +144,7 @@ class MicrophoneStream:
         self._loop = loop
         self.audio_queue = asyncio.Queue(maxsize=MIC_QUEUE_CHUNKS)
         self.last_speech_at = 0.0
+        self.dropped_audio_chunks = 0
         self._samples = collections.deque(maxlen=INPUT_RATE * 4)
         self._samples_lock = threading.Lock()
         self._stream = sd.InputStream(
@@ -159,6 +181,7 @@ class MicrophoneStream:
         if self.audio_queue.full():
             try:
                 self.audio_queue.get_nowait()
+                self.dropped_audio_chunks += 1
             except asyncio.QueueEmpty:
                 pass
         self.audio_queue.put_nowait(pcm)
@@ -292,6 +315,9 @@ class GeminiLiveEmotionAgent:
                 "model": f"models/{MODEL_NAME}",
                 "generationConfig": {
                     "responseModalities": ["AUDIO"],
+                    "thinkingConfig": {
+                    "thinkingLevel": "MEDIUM"
+                    },
                     "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": VOICE_NAME}}},
                 },
                 "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
@@ -311,21 +337,57 @@ class GeminiLiveEmotionAgent:
         loop = asyncio.get_running_loop()
         self.microphone = MicrophoneStream(loop)
         self.playback = PCMPlayback()
-        self.session_logger.start_session(subject_id=os.getenv("WEBPULSE_SUBJECT", "subject_pilot"))
+        self.session_logger.start_session(
+            subject_id=os.getenv("WEBPULSE_SUBJECT", "subject_pilot"),
+            experiment_metadata={
+                "experiment_id": "webpulse_surf_pilot_01",
+                "variant": self._variant,
+                "context_policy": self._context_policy,
+                "skill_mode": self._skill_mode,
+                "model": MODEL_NAME,
+                "voice": VOICE_NAME,
+                "thinking_level": "MEDIUM",
+                "rppg_backend": os.getenv("RPPG_BACKEND", "deep"),
+                "snr_threshold_db": os.getenv(
+                    "WEBPULSE_SNR_THRESHOLD_DB", "-5.0"
+                ),
+                "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
+                "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
+                "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
+                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v1"),
+            },
+        )
         self.microphone.start()
         self.playback.start()
         broker_task = asyncio.create_task(self.broker.run())
         hud_task = asyncio.create_task(self.hud.run())
         try:
+            self._connection_attempts = 0
+            self._websocket_disconnects = 0
             while True:
+                self._connection_attempts += 1
                 try:
                     async with websockets.connect(self.ws_url, max_size=8 * 1024 * 1024) as ws:
                         await ws.send(json.dumps(self.setup_payload()))
                         await self._wait_for_setup(ws)
-                        print(f"[Live Agent] Gemini Live connected ({MODEL_NAME}, {VOICE_NAME}).")
+                        print(
+                            f"[Live Agent] Gemini Live connected "
+                            f"({MODEL_NAME}, {VOICE_NAME}); "
+                            f"connection attempt={self._connection_attempts}."
+                        )
                         await self._run_session(ws)
                 except Exception as exc:
-                    print(f"[Live Agent] WebSocket disconnected: {exc}. Retrying in 2s.")
+                    self._websocket_disconnects += 1
+                    close_code = getattr(exc, "code", None)
+                    close_reason = getattr(exc, "reason", None)
+                    print(
+                        "[Live Agent] Session disconnected: "
+                        f"{type(exc).__name__}: {exc}; "
+                        f"close_code={close_code}; close_reason={close_reason!r}; "
+                        f"attempt={self._connection_attempts}; "
+                        f"disconnects={self._websocket_disconnects}. "
+                        "Retrying in 2s."
+                    )
                     await asyncio.sleep(2.0)
         finally:
             broker_task.cancel()
@@ -351,18 +413,35 @@ class GeminiLiveEmotionAgent:
         self._latest_usage_snapshot = None
         self._usage_at_previous_turn = None
         tasks = [
-            asyncio.create_task(self._send_microphone(ws)),
-            asyncio.create_task(self._send_background_state(ws)),
-            asyncio.create_task(self._receive_server(ws)),
-            asyncio.create_task(self._update_valence()),
+            asyncio.create_task(self._send_microphone(ws), name="microphone_sender"),
+            asyncio.create_task(self._send_background_state(ws), name="state_subscriber"),
+            asyncio.create_task(self._receive_server(ws), name="gemini_receiver"),
+            asyncio.create_task(self._update_valence(), name="voice_valence_worker"),
         ]
-        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        for task in done:
-            if task.exception():
-                raise task.exception()
+        try:
+            done, pending = await asyncio.wait(
+                tasks, return_when=asyncio.FIRST_COMPLETED
+            )
+        except BaseException:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        for task, result in zip(tasks, results):
+            if isinstance(result, BaseException) and not isinstance(
+                result, asyncio.CancelledError
+            ):
+                raise result
+            if task in done and not task.cancelled() and result is None:
+                raise ConnectionError(
+                    f"Gemini session task {task.get_name()} ended unexpectedly"
+                )
 
     async def _send(self, ws, payload):
         async with self._send_lock:
@@ -372,17 +451,25 @@ class GeminiLiveEmotionAgent:
         while True:
             pcm = await self.microphone.audio_queue.get()
             now = time.monotonic()
-            speaking = now - self.microphone.last_speech_at < 0.18
+            speaking = now - self.microphone.last_speech_at < LOCAL_SPEECH_END_SECONDS
 
-            # Do not feed speaker playback back into Gemini. A real local
-            # speech event is still allowed through so Gemini can interrupt
-            # the current response (barge-in).
+            # Preserve the previous half-duplex behavior: suppress idle mic
+            # audio during model playback, but continue allowing genuine local
+            # speech to barge in, as in the last known-good interaction.
             if self._model_speaking and not speaking:
+                self._interaction_telemetry["mic_chunks_suppressed_while_model_speaking"] = (
+                    self._interaction_telemetry.get("mic_chunks_suppressed_while_model_speaking", 0) + 1
+                )
                 continue
+            if self._model_speaking and speaking:
+                self._interaction_telemetry["mic_chunks_sent_while_model_speaking"] = (
+                    self._interaction_telemetry.get("mic_chunks_sent_while_model_speaking", 0) + 1
+                )
 
             if speaking and not self._speech_active:
                 self._speech_active = True
                 self._input_text = ""
+                self._output_text = ""
                 self._speech_started_at = time.monotonic()
                 self._first_audio_latency_ms = None
                 self._interaction_telemetry = {
@@ -390,6 +477,14 @@ class GeminiLiveEmotionAgent:
                     "context_policy": self._context_policy,
                     "context_messages_sent": 0,
                     "context_payload_bytes": 0,
+                    "server_interrupted_events": 0,
+                    "server_turn_complete_events": 0,
+                    "server_generation_complete_events": 0,
+                    "input_transcription_events": 0,
+                    "output_transcription_events": 0,
+                    "mic_chunks_sent_while_model_speaking": 0,
+                    "mic_chunks_suppressed_while_model_speaking": 0,
+                    "mic_dropped_chunks_at_turn_start": self.microphone.dropped_audio_chunks,
                 }
                 await self.hud.update({"transcript": ""})
                 await self._send_latest_context(ws, force=True, reason="speech_start")
@@ -399,7 +494,7 @@ class GeminiLiveEmotionAgent:
                 "data": base64.b64encode(pcm).decode("ascii"),
             }}})
 
-            if self._speech_active and not speaking and now - self.microphone.last_speech_at >= 0.18:
+            if self._speech_active and not speaking and now - self.microphone.last_speech_at >= LOCAL_SPEECH_END_SECONDS:
                 self._speech_active = False
                 # Both-edge is the baseline. Edge-delta suppresses unchanged
                 # state but refreshes after the transport snapshot ages past 2 s.
@@ -428,14 +523,37 @@ class GeminiLiveEmotionAgent:
         context = self._latest_memory_context()
         skill_name = select_skill_name(
             context.get("signal_quality"),
-            user_asks_about_vitals=any(
-                term in self._input_text.lower()
-                for term in ("heart rate", "hrv", "rmssd", "pulse", "bpm")
-            ),
+            user_text=self._input_text,
         )
         # Include skill selection in the delta signature so a completed
         # transcript can select a more specific skill at speech end.
         context["selected_skill"] = skill_name
+
+        # Preserve the exact evidence snapshot that accompanies this context
+        # update. Response-time logs must not substitute a newer sensor value
+        # observed after Gemini has already received its prompt context.
+        answer_fused = self._fused_from_context(context)
+        answer_summary = self._build_scored_context(answer_fused)
+        self._interaction_telemetry.update({
+            "answer_time_evidence_snapshot": dict(context),
+            "answer_time_raw_signal_summary": answer_summary,
+            "answer_time_arousal": answer_fused.get("arousal"),
+            "answer_time_valence": answer_fused.get("valence"),
+            "answer_time_emotion_label": answer_fused.get("label"),
+            "answer_time_context_reason": reason,
+            "input_transcript_at_context_send": self._input_text,
+            "answer_time_rppg_diagnostics": {
+                "snr_db": self.current_state.get("snr_db"),
+                "raw_heart_rate_bpm": self.current_state.get("raw_heart_rate_bpm"),
+                "roi_hr_estimates_bpm": self.current_state.get("roi_hr_estimates_bpm"),
+                "roi_hr_spread_bpm": self.current_state.get("roi_hr_spread_bpm"),
+                "near_hr_search_limit": self.current_state.get("near_hr_search_limit"),
+                "runtime_backend": self.current_state.get("backend_used"),
+                "execution_provider": self.current_state.get("execution_provider"),
+                "roi_count": self.current_state.get("roi_count"),
+            },
+        })
+
         # Evidence age changes continuously; it is logged but excluded from
         # semantic delta detection to avoid resending unchanged measurements.
         signature = tuple(sorted(
@@ -449,7 +567,11 @@ class GeminiLiveEmotionAgent:
 
         skill = get_active_skill(skill_name, mode=self._skill_mode)
         skill_text = render_skill(skill) if skill else ""
-        message_label = "ANSWER-TIME PHYSIOLOGY" if reason in {"speech_start", "speech_end"} else "PHYSIOLOGY CONTEXT"
+        message_label = (
+            "ANSWER-TIME PHYSIOLOGY"
+            if reason in {"speech_start", "speech_end", "intent_update"}
+            else "PHYSIOLOGY CONTEXT"
+        )
         text = f"{message_label} ({reason}; do not answer): {json.dumps(context, separators=(',', ':'))}"
         if skill_text:
             text += "\n" + skill_text
@@ -605,23 +727,84 @@ class GeminiLiveEmotionAgent:
             if usage is not None:
                 self._latest_usage_snapshot = usage
             content = message.get("serverContent", {})
+            if message.get("goAway"):
+                self._interaction_telemetry["server_go_away_events"] = (
+                    self._interaction_telemetry.get("server_go_away_events", 0) + 1
+                )
+                print(f"[Live Agent] Gemini Live goAway event: {message.get('goAway')}")
+
             if content.get("interrupted"):
+                self._interaction_telemetry["server_interrupted_events"] = (
+                    self._interaction_telemetry.get("server_interrupted_events", 0) + 1
+                )
+                print("[Live Agent] Gemini server interrupted the current response.")
                 self._model_speaking = False
                 self.playback.clear()
                 await self.hud.update({"llm_response": ""})
                 continue
 
-            input_text = self._read_transcript(content, "inputTranscription")
+            if content.get("generationComplete"):
+                self._interaction_telemetry["server_generation_complete_events"] = (
+                    self._interaction_telemetry.get("server_generation_complete_events", 0) + 1
+                )
+
+            output_text = (
+                self._read_transcript(content, "outputTranscription")
+                or self._read_transcript(message, "outputTranscription")
+            )
+            if output_text:
+                self._interaction_telemetry["output_transcription_events"] = (
+                    self._interaction_telemetry.get("output_transcription_events", 0) + 1
+                )
+            model_parts = content.get("modelTurn", {}).get("parts", [])
+            output_audio_started = any(
+                (part.get("inlineData") or {}).get("data") for part in model_parts
+            )
+            # Mark response generation before processing a transcript that may
+            # arrive in the same server frame. clientContent sent after output
+            # starts can interrupt the current Gemini response.
+            if output_text or output_audio_started:
+                self._model_speaking = True
+
+            input_text = (
+                self._read_transcript(content, "inputTranscription")
+                or self._read_transcript(message, "inputTranscription")
+            )
             if input_text:
+                self._interaction_telemetry["input_transcription_events"] = (
+                    self._interaction_telemetry.get("input_transcription_events", 0) + 1
+                )
                 self._input_text = self._merge_text(self._input_text, input_text)
                 await self.hud.update({"transcript": self._input_text})
 
-            output_text = self._read_transcript(content, "outputTranscription")
+                current_context = self._latest_memory_context()
+                desired_skill = select_skill_name(
+                    current_context.get("signal_quality"),
+                    user_text=self._input_text,
+                )
+                selected_skill = self._interaction_telemetry.get("selected_skill")
+                if desired_skill != selected_skill:
+                    if not self._model_speaking and not self._output_text:
+                        # Input transcription arrives asynchronously. Refresh
+                        # the skill after intent becomes visible, even when
+                        # edge_delta would otherwise suppress an unchanged
+                        # sensor snapshot.
+                        await self._send_latest_context(
+                            ws, force=True, reason="intent_update"
+                        )
+                    else:
+                        self._interaction_telemetry[
+                            "intent_skill_update_missed"
+                        ] = True
+                        self._interaction_telemetry[
+                            "detected_skill_after_response_started"
+                        ] = desired_skill
+
             if output_text:
                 self._output_text = self._merge_text(self._output_text, output_text)
                 await self.hud.update({"llm_response": self._output_text})
 
-            for part in content.get("modelTurn", {}).get("parts", []):
+            for part in model_parts:
                 inline = part.get("inlineData") or {}
                 if inline.get("data"):
                     self._model_speaking = True
@@ -632,9 +815,11 @@ class GeminiLiveEmotionAgent:
                     self.playback.enqueue(base64.b64decode(inline["data"]))
 
             if content.get("turnComplete"):
+                self._interaction_telemetry["server_turn_complete_events"] = (
+                    self._interaction_telemetry.get("server_turn_complete_events", 0) + 1
+                )
                 self._model_speaking = False
                 if self._input_text or self._output_text:
-                    fused = self._fused_from_current_state()
                     usage_delta = usage_snapshot_delta(
                         self._latest_usage_snapshot, self._usage_at_previous_turn
                     )
@@ -644,6 +829,15 @@ class GeminiLiveEmotionAgent:
                     interaction_metadata.update({
                         "first_audio_after_local_vad_ms": self._first_audio_latency_ms,
                         "latest_usage_metadata": self._latest_usage_snapshot,
+                        "input_transcript_missing": not bool(self._input_text.strip()),
+                        "response_transcript_missing": not bool(self._output_text.strip()),
+                        "mic_dropped_chunks_total": self.microphone.dropped_audio_chunks,
+                        "mic_dropped_chunks_during_turn": (
+                            self.microphone.dropped_audio_chunks
+                            - interaction_metadata.get("mic_dropped_chunks_at_turn_start", 0)
+                        ),
+                        "connection_attempts": self._connection_attempts,
+                        "websocket_disconnects": self._websocket_disconnects,
                         # Live usageMetadata is session-cumulative where
                         # provided, so this delta is a session-counter interval,
                         # not an exact single-turn attribution.
@@ -653,34 +847,48 @@ class GeminiLiveEmotionAgent:
                         "variant": self._variant,
                         "context_policy": self._context_policy,
                         "skill_mode": self._skill_mode,
+                        "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
+                        "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
+                        "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
+                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v1"),
+                        "rppg_backend_requested": os.getenv("RPPG_BACKEND", "deep"),
+                        "rppg_backend_actual": self.current_state.get("backend_used"),
                     })
+
+                    answer_summary = interaction_metadata.get(
+                        "answer_time_raw_signal_summary"
+                    )
+                    if not isinstance(answer_summary, dict):
+                        fallback_fused = self._fused_from_current_state()
+                        answer_summary = self._build_scored_context(fallback_fused)
                     self.session_logger.log_entry(
-                        self.current_state.get("heart_rate"), self.current_state.get("hrv"),
-                        fused.get("arousal"), fused.get("valence"), fused.get("label"),
-                        self._input_text, self._output_text,
-                        raw_signal_summary=self._build_scored_context(fused),
+                        answer_summary.get("heart_rate_bpm"),
+                        answer_summary.get("rmssd_ms"),
+                        interaction_metadata.get("answer_time_arousal"),
+                        interaction_metadata.get("answer_time_valence"),
+                        interaction_metadata.get("answer_time_emotion_label", "unavailable"),
+                        self._input_text,
+                        self._output_text,
+                        raw_signal_summary=answer_summary,
                         interaction_metadata=interaction_metadata,
                     )
+
+                # A completed response owns exactly one pair of transcript
+                # buffers. Clear both to prevent the next turn from inheriting
+                # or duplicating the previous user's utterance.
+                self._input_text = ""
                 self._output_text = ""
+                self._interaction_telemetry = {}
+                self._speech_started_at = None
+                self._first_audio_latency_ms = None
 
     @staticmethod
     def _read_transcript(content, field):
-        value = content.get(field)
-        if isinstance(value, str):
-            return value.strip()
-        if isinstance(value, dict) and isinstance(value.get("text"), str):
-            return value["text"].strip()
-        return ""
+        return read_transcript(content, field)
 
     @staticmethod
     def _merge_text(current, addition):
-        if not current:
-            return addition
-        if addition.startswith(current):
-            return addition
-        if current.endswith(addition):
-            return current
-        return f"{current} {addition}".strip()
+        return merge_transcript_text(current, addition)
 
 
 def main():
