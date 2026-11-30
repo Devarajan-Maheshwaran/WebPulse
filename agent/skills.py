@@ -306,6 +306,7 @@ def get_active_skill(name, mode="validated"):
 VITAL_REQUEST_PATTERN = re.compile(
     r"\b(?:heart[\s-]*rate|heart[\s-]*beat|heartbeat|pulse(?:\s+rate)?|"
     r"bpm|rmssd|hrv|hr|blood pressure|blood oxygen|oxygen saturation|spo2|"
+    r"stress\s+(?:score|reading|estimate|level|state|measurement)|"
     r"vitals?|physiological measurements?|physiological readings?|my readings?)\b",
     re.IGNORECASE,
 )
