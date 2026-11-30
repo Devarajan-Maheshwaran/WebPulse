@@ -512,7 +512,11 @@ class GeminiLiveEmotionAgent:
 
         skill = get_active_skill(skill_name, mode=self._skill_mode)
         skill_text = render_skill(skill) if skill else ""
-        message_label = "ANSWER-TIME PHYSIOLOGY" if reason in {"speech_start", "speech_end"} else "PHYSIOLOGY CONTEXT"
+        message_label = (
+            "ANSWER-TIME PHYSIOLOGY"
+            if reason in {"speech_start", "speech_end", "intent_update"}
+            else "PHYSIOLOGY CONTEXT"
+        )
         text = f"{message_label} ({reason}; do not answer): {json.dumps(context, separators=(',', ':'))}"
         if skill_text:
             text += "\n" + skill_text
@@ -728,20 +732,7 @@ class GeminiLiveEmotionAgent:
                     self.playback.enqueue(base64.b64decode(inline["data"]))
 
             if content.get("turnComplete"):
-                interaction_status = str(
-                    content.get("interactionStatus")
-                    or content.get("interaction_status")
-                    or ""
-                ).upper()
                 self._model_speaking = False
-
-                # Some Live API sessions can signal turn completion while
-                # background processing remains active. Keep the buffers until
-                # the interaction is truly idle; older endpoints may omit the
-                # status, in which case turnComplete remains the final signal.
-                if interaction_status and interaction_status != "IDLE":
-                    continue
-
                 if self._input_text or self._output_text:
                     usage_delta = usage_snapshot_delta(
                         self._latest_usage_snapshot, self._usage_at_previous_turn
