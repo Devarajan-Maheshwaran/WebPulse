@@ -61,9 +61,9 @@ Status: merged into `main` through PR #2; Phase 1 integrity work is tracked sepa
   raw attempt and token totals remain visible.
 - Skill Gate 2 currently checks the declared policy contract. The response
   red-flag filter is a conservative heuristic and still requires human
-  review. No automatic LLM skill generation from local session logs has been
-  run in this branch; candidate JSONs must be synthesized from real,
-  consented, local session traces.
+  review. No automatic LLM skill generation from local session logs is implemented;
+  candidate JSONs need a documented provenance ledger before being described
+  as trace-generated.
 - Gemini Live usage metadata is logged as provider-reported snapshots. Where
   cumulative, deltas are intervals between logged snapshots, not exact
   per-turn billed USD. The byte metric covers the serialized context JSON
@@ -74,7 +74,7 @@ Status: merged into `main` through PR #2; Phase 1 integrity work is tracked sepa
   this branch. Webcam, ONNX hardware, API quota, participant data, and
   reference sensors are not available in the GitHub connector environment.
 
-## Research claim that this branch can support after local tests
+## Research claim the current repository can support after local tests
 
 The branch implements and unit-tests a reliability gate and provides
 instrumentation and controls for a controlled agent ablation. It does not yet
