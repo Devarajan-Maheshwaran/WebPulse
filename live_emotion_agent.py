@@ -373,7 +373,7 @@ class GeminiLiveEmotionAgent:
                 "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                 "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                 "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v1"),
+                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v2_replay_aware"),
             },
         )
         self.microphone.start()
@@ -741,6 +741,8 @@ class GeminiLiveEmotionAgent:
             "signal_quality": quality,
             "evidence_reason": evidence.get("evidence_reason"),
             "evidence_age_seconds": evidence.get("evidence_age_seconds"),
+            "evidence_timestamp_unix": evidence.get("evidence_timestamp_unix"),
+            "roi_count": evidence.get("roi_count", 0),
             "roi_coverage": f"{evidence.get('roi_count', 0)}/3",
             "evidence_source": evidence.get("evidence_source", "camera_live"),
             "evidence_fixture_id": evidence.get("evidence_fixture_id"),
@@ -890,7 +892,7 @@ class GeminiLiveEmotionAgent:
                         "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                         "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                         "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v1"),
+                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v2_replay_aware"),
                         "rppg_backend_requested": os.getenv("RPPG_BACKEND", "deep"),
                         "rppg_backend_actual": self.current_state.get("backend_used"),
                     })
