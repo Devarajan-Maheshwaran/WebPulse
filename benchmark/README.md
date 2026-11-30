@@ -85,9 +85,11 @@ python -m benchmark.sensor_state_replay --list-good-sources
 ```
 
 Choose a record with all three ROIs, a real camera backend, and a plausible
-captured timestamp. The replay loader rejects records not explicitly marked
-`GOOD`, without a finite heart-rate value, without proof of 3/3 ROI coverage,
-or whose backend already identifies it as replay.
+captured timestamp. The replay loader rejects records unless they contain
+explicit `GOOD` evidence, finite HR and RMSSD/PRV, all three ROIs, an exact
+answer-time evidence timestamp, evidence age no greater than three seconds,
+a committed context dispatch, a completed non-interrupted response, and an
+actual non-replay camera backend.
 
 ### Run one controlled agent interaction
 
