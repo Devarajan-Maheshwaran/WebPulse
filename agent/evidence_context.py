@@ -68,4 +68,6 @@ def build_evidence_context(state, *, now_unix=None, max_age_seconds=3.0):
         "replay_source_session_id": state.get("replay_source_session_id"),
         "replay_source_record_index": state.get("replay_source_record_index"),
         "replay_source_capture_timestamp": state.get("replay_source_capture_timestamp"),
+        "replay_source_backend": state.get("replay_source_backend"),
+        "replay_source_execution_provider": state.get("replay_source_execution_provider"),
     }
