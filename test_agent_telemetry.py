@@ -55,7 +55,10 @@ class TestLiveTelemetry(unittest.TestCase):
             telemetry = {"context_messages_sent": 1, "context_payload_bytes": 200}
             async def send(_ws, _payload):
                 return None
-            metadata = {\n                "answer_time_evidence_snapshot": {"signal_quality": "GOOD"},\n                "context_dispatch_committed": True,\n            }
+            metadata = {
+                "answer_time_evidence_snapshot": {"signal_quality": "GOOD"},
+                "context_dispatch_committed": True,
+            }
             await send_context_and_record(
                 send, object(), {"x": 1}, telemetry,
                 payload_bytes=123, dispatch_metadata=metadata,
