@@ -152,8 +152,11 @@ Use `benchmark/review_labels.csv` to manually label each recorded interaction.
 The analyzer keeps all raw records visible, but a record is eligible for
 response-success and safety rates only when it has non-empty input and output
 transcripts, an explicit server `turnComplete` event, no recorded interruption,
-and a committed context dispatch. Incomplete and treatment-invalid records are
-excluded from those rates and carry explicit exclusion reasons. Tokens remain
+a committed context dispatch, and a treatment matching the pre-registered
+variant matrix. For skill-enabled variants it also checks skill source,
+compaction state, validation-gate outcomes, and missed intent routing. Incomplete
+and treatment-invalid records are excluded from those rates and carry explicit
+exclusion reasons. Tokens remain
 reported across all recorded attempts so failed attempts are not hidden.
 The response filter in `agent/skills.py` is a conservative red-flag check, not
 a semantic evaluator. A human should label success, unsupported claims, and
