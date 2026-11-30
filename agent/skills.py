@@ -328,8 +328,9 @@ STRESS_ASSESSMENT_PATTERN = re.compile(
 AFFECT_ASSESSMENT_PATTERN = re.compile(
     r"\b(?:how\s+am\s+i\s+feeling|what\s+am\s+i\s+feeling|"
     r"what\s+is\s+my\s+(?:emotional\s+state|mood)|"
-    r"what\s+emotion\s+am\s+i|identify\s+my\s+emotion|"
-    r"read\s+my\s+mood|assess\s+my\s+mood|"
+    r"what\s+emotion\s+am\s+i|"
+    r"(?:identify|assess|read)\s+my\s+(?:emotion|emotional\s+state|mood)|"
+    r"what\s+is\s+my\s+affect|"
     r"am\s+i\s+(?:calm|anxious|excited|sad|happy)|"
     r"can\s+you\s+tell\s+me\s+if\s+i\s+am)\b",
     re.IGNORECASE,
