@@ -49,17 +49,22 @@ def build_evidence_context(state, *, now_unix=None, max_age_seconds=3.0):
     rmssd = finite_or_none(state.get("hrv")) if quality == "GOOD" else None
     arousal = finite_or_none(state.get("arousal")) if quality == "GOOD" else None
     raw_stress = str(state.get("stress_state") or "UNAVAILABLE").upper()
+    raw_stress_source = str(state.get("stress_classifier_source") or "")
+    stress_source = (
+        raw_stress_source
+        if raw_stress_source in {"wesad_rf", "rmssd_threshold_fallback"}
+        else None
+    )
     stress = (
         raw_stress
         if quality == "GOOD"
         and rmssd is not None
         and raw_stress in {"CALM", "NORMAL", "STRESSED"}
+        and stress_source is not None
         else "UNAVAILABLE"
     )
-    stress_source = (
-        str(state.get("stress_classifier_source") or "")
-        if stress != "UNAVAILABLE" else None
-    )
+    if stress == "UNAVAILABLE":
+        stress_source = None
     raw_confidence = (
         finite_or_none(state.get("stress_classifier_confidence"))
         if stress != "UNAVAILABLE" and stress_source == "wesad_rf"
