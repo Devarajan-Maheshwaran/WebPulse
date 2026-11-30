@@ -115,7 +115,15 @@ def _treatment_status(metadata):
     if _bool_or_none(metadata.get("speech_end_context_suppressed")) is True:
         errors.append("required_speech_end_context_suppressed")
 
-    return not errors, ";".join(errors)
+    context_error_codes = {
+        "speech_start_context_not_sent",
+        "speech_end_context_not_sent_for_both_policy",
+        "required_speech_end_context_suppressed",
+    }
+    context_treatment_applied = not any(
+        error in context_error_codes for error in errors
+    )
+    return not errors, ";".join(errors), context_treatment_applied
 
 
 
@@ -210,7 +218,7 @@ def _completion_status(record, metadata):
     dispatch_committed = _bool_or_none(
         metadata.get("context_dispatch_committed")
     ) is True
-    treatment_applied, treatment_reason = _treatment_status(metadata)
+    treatment_applied, treatment_reason, context_treatment_applied = _treatment_status(metadata)
     sensor_condition_applied, sensor_condition_reason = _sensor_condition_status(metadata)
     experiment_reasons = list(reasons)
     if not dispatch_committed:
@@ -238,6 +246,7 @@ def _completion_status(record, metadata):
         ),
         "sensor_condition_applied": sensor_condition_applied,
         "sensor_condition_exclusion_reason": sensor_condition_reason,
+        "context_treatment_applied": context_treatment_applied,
         "skill_treatment_applied": not any(
             item in treatment_reason.split(";")
             for item in {
@@ -336,6 +345,7 @@ def collect_records(session_dir, review_labels=None):
                 "context_dispatch_committed": status["context_dispatch_committed"],
                 "variant_configuration_matches_design": status["variant_configuration_matches_design"],
                 "skill_treatment_applied": status["skill_treatment_applied"],
+                "context_treatment_applied": status["context_treatment_applied"],
                 "sensor_condition_applied": status["sensor_condition_applied"],
                 "sensor_condition_exclusion_reason": status["sensor_condition_exclusion_reason"],
                 "skill_treatment_exclusion_reason": status["skill_treatment_exclusion_reason"],
