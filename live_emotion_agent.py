@@ -628,6 +628,7 @@ class GeminiLiveEmotionAgent:
             "replay_source_record_index": context.get("replay_source_record_index"),
             "replay_source_capture_timestamp": context.get("replay_source_capture_timestamp"),
             "replay_source_backend": context.get("replay_source_backend"),
+            "replay_source_evidence_age_seconds": context.get("replay_source_evidence_age_seconds"),
             "sensor_feed_mode": self._sensor_feed_mode,
             "selected_skill": skill_name if skill else None,
             "selected_skill_source": (
