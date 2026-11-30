@@ -22,7 +22,11 @@ from dotenv import load_dotenv
 from audio.valence import estimate_voice_valence, extract_audio_features
 from agent.evidence_context import build_evidence_context
 from agent.skills import get_active_skill, render_skill, select_skill_name
-from agent.telemetry import (\n    extract_usage_snapshot, usage_snapshot_delta,\n    should_send_context, send_context_and_record,\n)
+from agent.telemetry import (
+    extract_usage_snapshot, usage_snapshot_delta,
+    context_dispatch_signature, should_send_context,
+    send_context_and_record,
+)
 from agent.transcripts import merge_transcript_text, read_transcript
 from logging_.session_logger import SessionLogger
 
@@ -549,7 +553,7 @@ class GeminiLiveEmotionAgent:
         )
         text = f"{message_label} ({reason}; do not answer): {json.dumps(context, separators=(',', ':'))}"
         if skill_text:
-            text += "\\n" + skill_text
+            text += "\n" + skill_text
         context_payload = {
             "clientContent": {
                 "turns": [{"role": "user", "parts": [{"text": text}]}],
