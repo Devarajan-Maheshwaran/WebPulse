@@ -48,7 +48,9 @@ OUTPUT_RATE = 24_000
 CHUNK_FRAMES = 640  # 40 ms of microphone audio
 MIC_QUEUE_CHUNKS = 8  # at most 320 ms of queued input
 STATE_INTERVAL_SECONDS = 1.0
-LOCAL_SPEECH_END_SECONDS = 0.35
+# Keep the previously working local endpoint margin: the server-side Live VAD
+# ends after 300 ms of silence, so speech-end context must be queued before it.
+LOCAL_SPEECH_END_SECONDS = 0.18
 PLAYBACK_ECHO_GUARD_SECONDS = 0.80
 PHYSIOLOGY_MEMORY_SIZE = 10
 MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
@@ -107,6 +109,12 @@ Voice valence and other affect estimates are uncertain supporting signals,
 not facts about the user. Never infer or assert that the user is calm, sad,
 happy, anxious, stressed, or depressed based only on sensors. Ask the user
 how they feel instead.
+
+For this spoken wellness session, use English unless the user clearly and
+consistently speaks another language. Never switch languages because of a
+short, noisy, or incomplete transcription fragment, a background sound, or
+your own previous response. When the user's words are unclear, ask them to
+repeat rather than guessing what language or sentence they intended.
 """.strip()
 
 
@@ -405,7 +413,7 @@ class GeminiLiveEmotionAgent:
                 "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                 "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                 "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v2_replay_aware"),
+                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v3_audio_guard"),
             },
         )
         self.microphone.start()
@@ -972,7 +980,7 @@ class GeminiLiveEmotionAgent:
                         "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                         "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                         "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v2_replay_aware"),
+                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v3_audio_guard"),
                         "sensor_feed_mode": self._sensor_feed_mode,
                         "rppg_backend_requested": (
                             os.getenv("RPPG_BACKEND", "deep")
