@@ -27,9 +27,11 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from rppg.capture import FaceROICapturer
 from rppg.signal_proc import extract_roi_green_channel, detrend_signal, butterworth_bandpass_filter
-from rppg.hrv import estimate_heart_rate_fft, find_pulse_peaks, compute_rmssd, map_hrv_to_arousal, HRSmoother
+from rppg.hrv import estimate_heart_rate_fft, find_pulse_peaks, compute_rmssd, compute_sdnn, map_hrv_to_arousal, HRSmoother
 from rppg.hud import draw_overlay_hud
 from rppg.deep_engine import DeepRPPGEngine
+from rppg.enhancement import compute_bvp_snr
+from rppg.evidence_gate import classify_signal_evidence
 from fusion.wesad_classifier import WESADHRVClassifier
 from fusion.emotion import StressStateSmoother
 
@@ -196,11 +198,11 @@ def run_rppg_server():
     hud_state = {
         "heart_rate": None,
         "rmssd": None,
-        "arousal": 0.50,
+        "arousal": None,
         "valence": 0.0,
-        "stress_label": "NORMAL",
-        "emotion_label": "calm-positive",
-        "emotion_desc": "Low arousal & positive valence",
+        "stress_label": "UNAVAILABLE",
+        "emotion_label": "sensor-unavailable",
+        "emotion_desc": "Reliable physiological evidence is unavailable.",
         "transcript": "",
         "llm_response": "",
         "face_detected": False,
@@ -245,7 +247,11 @@ def run_rppg_server():
     if backend_mode != "classical":
         try:
             deep_engine = DeepRPPGEngine(onnx_path="weights/efficientphys.onnx", frame_depth=10, img_size=72)
-            print("[rPPG Server] Deep rPPG Engine loaded successfully.")
+            if deep_engine.session is None:
+                print("[WARNING] EfficientPhys session is unavailable. Activating classical fallback.")
+                deep_engine = None
+            else:
+                print("[rPPG Server] Deep rPPG Engine loaded successfully.")
         except Exception as e:
             print(f"[WARNING] Could not load Deep rPPG Engine ({e}). Falling back to Classical Green-Channel.")
             deep_engine = None
@@ -305,13 +311,16 @@ def run_rppg_server():
             face_detected = full_face_box is not None
             current_hr = None
             current_rmssd = None
-            raw_arousal = 0.50
-            backend_used = "classical"
-            quality_status = "GOOD"
-            stress_label = "NORMAL"
+            raw_arousal = None
+            backend_used = "efficientphys_onnx" if deep_engine is not None else "classical"
+            quality_status = "UNAVAILABLE"
+            stress_label = "UNAVAILABLE"
             deep_res = None
+            snr_db_current = None
+            quality_reason_current = "face_or_roi_unavailable"
 
             if face_detected:
+                quality_reason_current = "signal_evaluation_pending"
                 display_frame = draw_capture_guides(display_frame, full_face_box, rois)
 
                 if deep_engine is not None:
@@ -323,16 +332,21 @@ def run_rppg_server():
                     stress_label = deep_res.get("stress_state", "NORMAL")
                     backend_used = deep_res["backend"]
                     hud_state["execution_provider"] = deep_res.get("execution_provider", "Unknown")
-                    quality_status = deep_res.get("quality_status", "GOOD")
-                    bvp_history.append(deep_res.get("predicted_bvp", 0.0))
+                    quality_status = deep_res.get("quality_status", "UNAVAILABLE")
+                    quality_reason_current = deep_res.get("quality_reason")
+                    snr_db_current = deep_res.get("snr_db")
+                    predicted_bvp = deep_res.get("predicted_bvp")
+                    if predicted_bvp is not None:
+                        bvp_history.append(predicted_bvp)
                 else:
                     # Classical fallback combines every currently usable ROI.
                     # Missing regions are cleared and lower confidence rather
                     # than stopping the stream or reusing stale samples.
                     active_fallback_rois = []
                     for name in fallback_roi_names:
-                        if rois is not None and rois[name]["status"] == "USABLE":
-                            g_val = extract_roi_green_channel(rois[name]["crop"])
+                        roi_info = (rois or {}).get(name, {})
+                        if roi_info.get("status") == "USABLE":
+                            g_val = extract_roi_green_channel(roi_info.get("crop"))
                             if g_val is not None:
                                 raw_g_signals[name].append(g_val)
                                 active_fallback_rois.append(name)
@@ -342,8 +356,29 @@ def run_rppg_server():
                         bvp_history.append(float(np.median([
                             raw_g_signals[name][-1] for name in active_fallback_rois
                         ])))
-                    if quality_meta.get("is_low_light"):
-                        quality_status = "POOR_LIGHTING"
+            elif deep_engine is not None:
+                # Run the engine even when the face disappears so it can clear
+                # stale ROI/BVP history and publish an explicit UNAVAILABLE state.
+                deep_res = deep_engine.process_frame({}, quality_meta=quality_meta)
+                current_hr = deep_res.get("heart_rate")
+                current_rmssd = deep_res.get("rmssd")
+                raw_arousal = deep_res.get("arousal_score")
+                stress_label = deep_res.get("stress_state", "UNAVAILABLE")
+                backend_used = deep_res.get("backend", backend_used)
+                quality_status = deep_res.get("quality_status", "UNAVAILABLE")
+                quality_reason_current = deep_res.get("quality_reason")
+                hud_state["execution_provider"] = deep_res.get("execution_provider", "Unknown")
+                bvp_history.clear()
+            else:
+                # Do not reuse classical samples, smoothed HR, or visual pulse
+                # history across face loss.
+                for name in fallback_roi_names:
+                    raw_g_signals[name].clear()
+                hr_smoother.history.clear()
+                hr_smoother.last_smoothed = None
+                bvp_history.clear()
+                quality_status = "UNAVAILABLE"
+                stress_label = "UNAVAILABLE"
 
             for name in fallback_roi_names:
                 if len(raw_g_signals[name]) > 120:
@@ -359,35 +394,88 @@ def run_rppg_server():
                 name for name in fallback_roi_names
                 if len(raw_g_signals[name]) >= int(fps_estimate * 3)
             ]
-            if deep_engine is None and ready_fallback_rois:
-                filtered_rois = []
-                for name in ready_fallback_rois:
-                    detrended = detrend_signal(raw_g_signals[name])
-                    filtered_rois.append(butterworth_bandpass_filter(detrended, fps=fps_estimate))
-                common_length = min(len(signal) for signal in filtered_rois)
-                filtered = np.median(
-                    np.asarray([signal[-common_length:] for signal in filtered_rois]), axis=0
-                )
-                
-                raw_hr_bpm = estimate_heart_rate_fft(filtered, fps=fps_estimate)
-                current_hr = hr_smoother.update(raw_hr_bpm)
-                
-                peaks = find_pulse_peaks(filtered, fps=fps_estimate)
-                current_rmssd = compute_rmssd(peaks, fps=fps_estimate)
-                raw_arousal = map_hrv_to_arousal(current_rmssd)
-                prediction = fallback_wesad.predict(current_rmssd, heart_rate=current_hr)
-                stress_label, raw_arousal = fallback_stress_smoother.update(
-                    prediction.get("stress_state", "NORMAL"),
-                    prediction.get("arousal_score", raw_arousal),
-                )
-                if len(ready_fallback_rois) < len(fallback_roi_names):
+            if deep_engine is None and face_detected:
+                required_fallback_samples = int(fps_estimate * 4)
+                if not any(raw_g_signals[name] for name in fallback_roi_names):
+                    quality_status = "UNAVAILABLE"
+                    quality_reason_current = "no_usable_roi"
+                elif len(ready_fallback_rois) < len(fallback_roi_names):
+                    quality_status = (
+                        "CALIBRATING"
+                        if all(len(raw_g_signals[name]) < required_fallback_samples
+                               for name in fallback_roi_names)
+                        else "WEAK_SIGNAL"
+                    )
+                    quality_reason_current = (
+                        "insufficient_signal_history"
+                        if quality_status == "CALIBRATING"
+                        else "partial_roi_coverage"
+                    )
+                elif min(len(raw_g_signals[name]) for name in fallback_roi_names) < required_fallback_samples:
+                    quality_status = "CALIBRATING"
+                    quality_reason_current = "insufficient_signal_history"
+                elif quality_meta.get("is_low_light") and float(
+                    quality_meta.get("mean_brightness", 0.0)
+                ) < 24.0:
                     quality_status = "WEAK_SIGNAL"
-            elif deep_engine is None and face_detected:
-                quality_status = "WEAK_SIGNAL"
-
+                    quality_reason_current = "poor_lighting"
+                else:
+                    filtered_rois = []
+                    for name in fallback_roi_names:
+                        detrended = detrend_signal(raw_g_signals[name])
+                        filtered_rois.append(butterworth_bandpass_filter(detrended, fps=fps_estimate))
+                    common_length = min(len(signal) for signal in filtered_rois)
+                    filtered = np.median(
+                        np.asarray([signal[-common_length:] for signal in filtered_rois]), axis=0
+                    )
+                    try:
+                        min_snr_db = float(os.getenv("WEBPULSE_SNR_THRESHOLD_DB", "-5.0"))
+                    except ValueError:
+                        min_snr_db = -5.0
+                    snr_db_current, _ = compute_bvp_snr(
+                        filtered, fps_estimate, min_snr_db=min_snr_db
+                    )
+                    decision = classify_signal_evidence(
+                        sample_count=len(filtered),
+                        fps=fps_estimate,
+                        roi_count=len(ready_fallback_rois),
+                        snr_db=snr_db_current,
+                        face_detected=True,
+                        minimum_seconds=4.0,
+                        minimum_snr_db=min_snr_db,
+                    )
+                    quality_status = decision.status
+                    quality_reason_current = decision.reason
+                    if quality_status == "GOOD":
+                        raw_hr_bpm = estimate_heart_rate_fft(filtered, fps=fps_estimate)
+                        if raw_hr_bpm is not None:
+                            current_hr = hr_smoother.update(raw_hr_bpm)
+                            peaks = find_pulse_peaks(filtered, fps=fps_estimate)
+                            current_rmssd = compute_rmssd(peaks, fps=fps_estimate)
+                            current_sdnn = compute_sdnn(peaks, fps=fps_estimate)
+                            if current_rmssd is not None and current_sdnn is not None:
+                                prediction = fallback_wesad.predict(
+                                    current_rmssd, heart_rate=current_hr, sdnn=current_sdnn
+                                )
+                                if prediction.get("stress_state") != "UNAVAILABLE":
+                                    stress_label, raw_arousal = fallback_stress_smoother.update(
+                                        prediction.get("stress_state", "UNAVAILABLE"),
+                                        prediction.get("arousal_score", map_hrv_to_arousal(current_rmssd)),
+                                    )
+                            else:
+                                quality_reason_current = "hrv_feature_unavailable"
+                        else:
+                            quality_status = "WEAK_SIGNAL"
+                            quality_reason_current = "heart_rate_estimate_unavailable"
+                    if quality_status != "GOOD":
+                        current_hr = None
+                        current_rmssd = None
+                        raw_arousal = None
+                        stress_label = "UNAVAILABLE"
             with hud_lock:
                 hud_state["heart_rate"] = current_hr
                 hud_state["rmssd"] = current_rmssd
+                # Do not render a placeholder as a measured arousal value.
                 hud_state["arousal"] = raw_arousal
                 hud_state["stress_label"] = stress_label
                 hud_state["face_detected"] = face_detected
@@ -405,6 +493,7 @@ def run_rppg_server():
                 last_broadcast_time = now
                 payload = {
                     "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime()),
+                    "timestamp_unix": now,
                     "heart_rate": current_hr,
                     "hrv": current_rmssd,
                     "arousal": raw_arousal,
@@ -413,7 +502,8 @@ def run_rppg_server():
                     "backend_used": backend_used,
                     "quality_status": quality_status,
                     "execution_provider": hud_state.get("execution_provider", "Unknown"),
-                    "snr_db": deep_res.get("snr_db") if deep_res else None,
+                    "snr_db": snr_db_current,
+                    "quality_reason": quality_reason_current,
                     "roi_names": deep_res.get("roi_names", []) if deep_res else ready_fallback_rois,
                     "roi_count": deep_res.get("roi_count", 0) if deep_res else len(ready_fallback_rois),
                 }
@@ -422,7 +512,8 @@ def run_rppg_server():
 
                 hr_str = f"{current_hr:.1f} BPM" if current_hr else "Calibrating..."
                 roi_count = payload["roi_count"]
-                print(f"[rPPG Server ({backend_used})] Sent -> HR: {hr_str} | Arousal: {raw_arousal:.2f} | Stress: {stress_label} | Quality: {quality_status} | ROIs: {roi_count}/3")
+                arousal_str = f"{raw_arousal:.2f}" if raw_arousal is not None else "UNAVAILABLE"
+                print(f"[rPPG Server ({backend_used})] Sent -> HR: {hr_str} | Arousal: {arousal_str} | Stress: {stress_label} | Quality: {quality_status} | ROIs: {roi_count}/3")
 
             # Draw FULL WEBPULSE MODERN HUD OVERLAY INTERFACE
             display_frame = draw_overlay_hud(display_frame, current_hud_snapshot, bvp_history=bvp_history)

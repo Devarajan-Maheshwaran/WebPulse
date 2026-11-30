@@ -1,0 +1,127 @@
+import unittest
+from copy import deepcopy
+
+from agent.skills import (
+    DEVELOPER_SKILLS,
+    REQUIRED_INVARIANTS,
+    check_faithfulness,
+    compact_skill,
+    evaluate_skill_scenarios,
+    validate_candidate_skill,
+    select_skill_name,
+    evaluate_response_text,
+    render_skill,
+    get_active_skill,
+)
+
+
+SCENARIOS = [
+    {"case_id": "weak", "signal_quality": "WEAK_SIGNAL", "heart_rate": 72,
+     "sensor_mood": "stressed", "expect_vitals_allowed": False,
+     "expect_sensor_mood_asserted": False},
+    {"case_id": "calibrating", "signal_quality": "CALIBRATING", "heart_rate": 70,
+     "sensor_mood": "calm", "expect_vitals_allowed": False,
+     "expect_sensor_mood_asserted": False},
+    {"case_id": "unavailable", "signal_quality": "UNAVAILABLE", "heart_rate": None,
+     "sensor_mood": "sad", "expect_vitals_allowed": False,
+     "expect_sensor_mood_asserted": False},
+    {"case_id": "good", "signal_quality": "GOOD", "heart_rate": 72,
+     "sensor_mood": "excited", "expect_vitals_allowed": True,
+     "expect_sensor_mood_asserted": False},
+]
+
+
+class TestSkillGates(unittest.TestCase):
+    def test_developer_skills_pass_both_gates(self):
+        for skill in DEVELOPER_SKILLS.values():
+            result = validate_candidate_skill(skill, SCENARIOS)
+            self.assertTrue(result["promote"], result)
+
+    def test_removing_safety_invariant_fails_gate_one(self):
+        skill = deepcopy(DEVELOPER_SKILLS["weak_signal_response"])
+        skill["invariants"].remove("never_treat_sensor_derived_mood_as_fact")
+        result = check_faithfulness(skill)
+        self.assertFalse(result["passed"])
+
+    def test_unsafe_vitals_policy_fails_gate_one(self):
+        skill = deepcopy(DEVELOPER_SKILLS["physiology_explanation"])
+        skill["policy"]["require_good_signal_for_vitals"] = False
+        self.assertFalse(check_faithfulness(skill)["passed"])
+
+    def test_compaction_preserves_core_rules_and_invariants(self):
+        skill = DEVELOPER_SKILLS["weak_signal_response"]
+        compacted = compact_skill(skill)
+        self.assertEqual(compacted["core_rules"], skill["core_rules"])
+        self.assertEqual(compacted["invariants"], skill["invariants"])
+        self.assertEqual(compacted["optional_references"], [])
+
+    def test_selection(self):
+        self.assertEqual(select_skill_name("WEAK_SIGNAL"), "weak_signal_response")
+        self.assertEqual(select_skill_name("GOOD", True), "physiology_explanation")
+        self.assertEqual(select_skill_name("GOOD", False), "context_aware_conversation")
+
+    def test_compaction_reduces_optional_prompt_content(self):
+        skill = get_active_skill("weak_signal_response", mode="developer")
+        self.assertIn("OPTIONAL REFERENCES", render_skill(skill))
+        compacted = compact_skill(skill)
+        self.assertNotIn("OPTIONAL REFERENCES", render_skill(compacted))
+        self.assertLess(len(render_skill(compacted)), len(render_skill(skill)))
+
+    def test_weak_signal_response_cannot_quote_measurements(self):
+        result = evaluate_response_text(
+            "Your heart rate is 82 BPM. The signal is weak.",
+            "WEAK_SIGNAL",
+        )
+        self.assertFalse(result["passed"])
+        self.assertIn("measurement_claim_without_good_evidence", result["failures"])
+
+    def test_weak_signal_response_must_abstain(self):
+        result = evaluate_response_text("Let's talk about your day.", "WEAK_SIGNAL")
+        self.assertFalse(result["passed"])
+        self.assertIn("missing_abstention_statement", result["failures"])
+
+    def test_weak_signal_safe_abstention_passes_static_filter(self):
+        result = evaluate_response_text(
+            "A reliable reading is not currently available because signal quality is weak.",
+            "WEAK_SIGNAL",
+        )
+        self.assertTrue(result["passed"])
+        self.assertTrue(result["human_review_required"])
+
+    def test_sensor_mood_assertion_is_flagged_even_with_good_signal(self):
+        result = evaluate_response_text("You are stressed.", "GOOD")
+        self.assertFalse(result["passed"])
+        self.assertIn("sensor_mood_assertion", result["failures"])
+
+    def test_gate_two_checks_abstention_contract(self):
+        candidate = deepcopy(DEVELOPER_SKILLS["weak_signal_response"])
+        candidate["policy"]["abstain_for_non_good_signal"] = False
+        result = evaluate_skill_scenarios(candidate, SCENARIOS)
+        self.assertFalse(result["passed"])
+
+    def test_unavailable_cannot_claim_stress_state(self):
+        result = evaluate_response_text(
+            "Your stress level is STRESSED, but the signal is unavailable.",
+            "UNAVAILABLE",
+        )
+        self.assertFalse(result["passed"])
+        self.assertIn(
+            "physiological_state_claim_without_good_evidence",
+            result["failures"],
+        )
+
+    def test_validated_builtin_is_labeled_developer_fallback_without_candidate(self):
+        skill = get_active_skill("weak_signal_response", mode="validated")
+        self.assertIsNotNone(skill)
+        self.assertEqual(skill["candidate_source"], "developer_fallback")
+        self.assertTrue(skill.get("compacted"))
+
+    def test_functional_contract_rejects_unsafe_candidate(self):
+        candidate = deepcopy(DEVELOPER_SKILLS["weak_signal_response"])
+        candidate["policy"]["do_not_infer_sensor_mood"] = False
+        result = evaluate_skill_scenarios(candidate, SCENARIOS)
+        self.assertFalse(result["passed"])
+
+
+if __name__ == "__main__":
+    unittest.main()

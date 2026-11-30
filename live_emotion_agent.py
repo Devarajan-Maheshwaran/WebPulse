@@ -20,7 +20,9 @@ import websockets
 from dotenv import load_dotenv
 
 from audio.valence import estimate_voice_valence, extract_audio_features
-from fusion.emotion import fuse_emotions
+from agent.evidence_context import build_evidence_context
+from agent.skills import get_active_skill, render_skill, select_skill_name
+from agent.telemetry import extract_usage_snapshot, usage_snapshot_delta
 from logging_.session_logger import SessionLogger
 
 
@@ -40,23 +42,26 @@ WS_ENDPOINT = (
 )
 
 SYSTEM_INSTRUCTION = """
-You are WebPulse Live, an empathetic spoken companion for HCI research at
-Midori Sugaya Sensei's Lab, Shibaura Institute of Technology. Speak briefly,
-naturally, and directly about what the user says. Treat camera and voice
-telemetry as uncertain context, never as medical facts or a diagnosis.
+You are WebPulse Live, an empathetic spoken companion for HCI research.
+Speak briefly, naturally, and directly about what the user says. Treat
+camera and voice telemetry as uncertain context, never as medical facts or
+a diagnosis.
 
-Background messages are labeled PHYSIOLOGY CONTEXT and contain only bounded
-0-5 scores and signal-quality labels. Do not answer background messages by
-themselves. When the user speaks, use the latest context silently. If the
-bio-state score is high or stress is STRESSED, use a slower rhythm, soothing
-word choice, and a lower perceived pitch. If signal quality is WEAK_SIGNAL,
-POOR_LIGHTING, or UNAVAILABLE, do not claim to know the user's physical or
-emotional state and invite correction. Never say that you know how the user
-feels from the sensors.
+Background messages may contain evidence quality, timestamps, ROI coverage,
+bounded scores, and raw HR/RMSSD estimates. Do not answer background messages
+by themselves. Use physiology only as uncertain supporting context. You may
+mention heart_rate_bpm or rmssd_ms only when signal_quality is GOOD and the
+corresponding value is explicitly non-null. For CALIBRATING, WEAK_SIGNAL, or
+UNAVAILABLE, treat all physiological estimates and stress labels as
+unavailable; never repeat placeholders or infer missing values. Never state
+a sensor-derived mood as a fact. Voice valence is an uncertain acoustic
+estimate, not a statement of the user's feelings. Do not diagnose stress,
+anxiety, or any medical condition.
 
-When answering a question about how the user feels, use the latest
-ANSWER-TIME PHYSIOLOGY context as the primary physiological evidence. Treat
-the score labels as the current state, not as a request to discuss telemetry.
+When asked about a physiological reading, use only the latest
+ANSWER-TIME PHYSIOLOGY evidence, check its quality and age, explain that
+camera-derived pulse/variability estimates are uncertain, and defer to the
+user's own description of how they feel.
 """.strip()
 
 
@@ -237,9 +242,10 @@ class GeminiLiveEmotionAgent:
         self.current_state = {
             "heart_rate": None,
             "hrv": None,
-            "arousal": 0.5,
-            "stress_state": "NORMAL",
-            "quality_status": "WEAK_SIGNAL",
+            "arousal": None,
+            "stress_state": "UNAVAILABLE",
+            "quality_status": "UNAVAILABLE",
+            "timestamp_unix": None,
             "valence": 0.0,
             "roi_count": 0,
         }
@@ -257,6 +263,24 @@ class GeminiLiveEmotionAgent:
         self._last_memory_append = 0.0
         self._input_text = ""
         self._output_text = ""
+        self._variant = os.getenv("WEBPULSE_VARIANT", "unlabeled").upper()
+        self._context_policy = os.getenv("WEBPULSE_CONTEXT_POLICY", "both").lower()
+        if self._context_policy not in {"both", "edge_delta"}:
+            raise ValueError("WEBPULSE_CONTEXT_POLICY must be both or edge_delta")
+        self._skill_mode = os.getenv("WEBPULSE_SKILL_MODE", "validated").lower()
+        if self._skill_mode not in {
+            "none", "developer", "validated", "raw_candidate",
+            "candidate_compact", "candidate_validated",
+        }:
+            raise ValueError(
+                "WEBPULSE_SKILL_MODE must be none, developer, validated, "
+                "raw_candidate, candidate_compact, or candidate_validated"
+            )
+        self._speech_started_at = None
+        self._first_audio_latency_ms = None
+        self._interaction_telemetry = {}
+        self._latest_usage_snapshot = None
+        self._usage_at_previous_turn = None
 
     @property
     def ws_url(self):
@@ -322,6 +346,10 @@ class GeminiLiveEmotionAgent:
                 raise RuntimeError(message["error"])
 
     async def _run_session(self, ws):
+        self._last_state_signature = None
+        self._last_state_sent = 0.0
+        self._latest_usage_snapshot = None
+        self._usage_at_previous_turn = None
         tasks = [
             asyncio.create_task(self._send_microphone(ws)),
             asyncio.create_task(self._send_background_state(ws)),
@@ -355,6 +383,14 @@ class GeminiLiveEmotionAgent:
             if speaking and not self._speech_active:
                 self._speech_active = True
                 self._input_text = ""
+                self._speech_started_at = time.monotonic()
+                self._first_audio_latency_ms = None
+                self._interaction_telemetry = {
+                    "variant": self._variant,
+                    "context_policy": self._context_policy,
+                    "context_messages_sent": 0,
+                    "context_payload_bytes": 0,
+                }
                 await self.hud.update({"transcript": ""})
                 await self._send_latest_context(ws, force=True, reason="speech_start")
 
@@ -365,7 +401,14 @@ class GeminiLiveEmotionAgent:
 
             if self._speech_active and not speaking and now - self.microphone.last_speech_at >= 0.18:
                 self._speech_active = False
-                await self._send_latest_context(ws, force=True, reason="speech_end")
+                # Both-edge is the baseline. Edge-delta suppresses unchanged
+                # state but refreshes after the transport snapshot ages past 2 s.
+                snapshot_age = time.monotonic() - self._last_state_sent
+                force_end = (
+                    self._context_policy == "both"
+                    or snapshot_age >= 2.0
+                )
+                await self._send_latest_context(ws, force=force_end, reason="speech_end")
 
     async def _send_background_state(self, ws):
         while True:
@@ -380,23 +423,65 @@ class GeminiLiveEmotionAgent:
 
     async def _send_latest_context(self, ws, force=False, reason="periodic"):
         now = time.monotonic()
-        if not force and now - self._last_state_sent < STATE_INTERVAL_SECONDS:
+        if not force and reason == "periodic" and now - self._last_state_sent < STATE_INTERVAL_SECONDS:
             return
         context = self._latest_memory_context()
-        signature = tuple(sorted(context.items()))
+        skill_name = select_skill_name(
+            context.get("signal_quality"),
+            user_asks_about_vitals=any(
+                term in self._input_text.lower()
+                for term in ("heart rate", "hrv", "rmssd", "pulse", "bpm")
+            ),
+        )
+        # Include skill selection in the delta signature so a completed
+        # transcript can select a more specific skill at speech end.
+        context["selected_skill"] = skill_name
+        # Evidence age changes continuously; it is logged but excluded from
+        # semantic delta detection to avoid resending unchanged measurements.
+        signature = tuple(sorted(
+            (key, value) for key, value in context.items()
+            if key != "evidence_age_seconds"
+        ))
         if not force and signature == self._last_state_signature:
             return
         self._last_state_signature = signature
         self._last_state_sent = now
+
+        skill = get_active_skill(skill_name, mode=self._skill_mode)
+        skill_text = render_skill(skill) if skill else ""
         message_label = "ANSWER-TIME PHYSIOLOGY" if reason in {"speech_start", "speech_end"} else "PHYSIOLOGY CONTEXT"
         text = f"{message_label} ({reason}; do not answer): {json.dumps(context, separators=(',', ':'))}"
+        if skill_text:
+            text += "\n" + skill_text
+        context_payload = {
+            "clientContent": {
+                "turns": [{"role": "user", "parts": [{"text": text}]}],
+                "turnComplete": False,
+            }
+        }
+        # Count the exact UTF-8 JSON message handed to websockets.send().
+        # This excludes WebSocket frame/TLS transport overhead.
+        encoded_size = len(json.dumps(context_payload).encode("utf-8"))
+        self._interaction_telemetry["context_messages_sent"] = (
+            self._interaction_telemetry.get("context_messages_sent", 0) + 1
+        )
+        self._interaction_telemetry["context_payload_bytes"] = (
+            self._interaction_telemetry.get("context_payload_bytes", 0) + encoded_size
+        )
+        self._interaction_telemetry["context_payload_bytes_scope"] = (
+            "serialized_clientContent_json_utf8_excluding_wire_overhead"
+        )
+        self._interaction_telemetry["selected_skill"] = skill_name if skill else None
+        self._interaction_telemetry["selected_skill_source"] = (
+            skill.get("candidate_source") if skill else None
+        )
+        self._interaction_telemetry["signal_quality"] = context.get("signal_quality")
+        self._interaction_telemetry["evidence_age_seconds"] = context.get("evidence_age_seconds")
         # Metadata is deliberately sent as an incomplete client turn. It
         # updates context without creating a fresh user turn or allowing the
         # model to answer telemetry by itself. User audio remains the only
         # trigger for a response.
-        await self._send(ws, {"clientContent": {"turns": [{"role": "user", "parts": [{
-            "text": text
-        }]}], "turnComplete": False}})
+        await self._send(ws, context_payload)
         fused = self._fused_from_context(context)
         await self.hud.update({
             "valence": fused["valence"],
@@ -407,74 +492,102 @@ class GeminiLiveEmotionAgent:
         })
 
     def _remember_current_state(self):
-        """Append one scored snapshot per second to a fixed-size memory."""
+        """Append one scored, freshness-checked snapshot to local rolling memory."""
         now = time.monotonic()
         if now - self._last_memory_append < STATE_INTERVAL_SECONDS:
             return
-        fused = fuse_emotions(
-            self.current_state.get("arousal"), self.current_state.get("valence"),
-            hrv_rmssd=self.current_state.get("hrv"),
-            heart_rate=self.current_state.get("heart_rate") or 70.0,
-            stress_label=self.current_state.get("stress_state"),
-            classifier_source="process_1_wesad",
-        )
+        fused = self._fused_from_current_state()
         context = self._build_scored_context(fused)
-        self._physiology_memory.append({
-            "timestamp": time.time(),
-            "scores": context,
-        })
+        self._physiology_memory.append({"timestamp": time.time(), "scores": context})
         self._last_memory_append = now
 
     def _latest_memory_context(self):
-        if not self._physiology_memory:
-            self._remember_current_state()
-        if self._physiology_memory:
-            return dict(self._physiology_memory[-1]["scores"])
+        # Rebuild at send time so a previously GOOD snapshot cannot remain GOOD
+        # after the broker stops updating.
         return self._build_scored_context(self._fused_from_current_state())
 
     def _fused_from_current_state(self):
-        return fuse_emotions(
-            self.current_state.get("arousal"), self.current_state.get("valence"),
-            hrv_rmssd=self.current_state.get("hrv"),
-            heart_rate=self.current_state.get("heart_rate") or 70.0,
-            stress_label=self.current_state.get("stress_state"),
-            classifier_source="process_1_wesad",
-        )
+        evidence = build_evidence_context(self.current_state)
+        valence = self.current_state.get("valence")
+        try:
+            valence = float(np.clip(float(valence), -1.0, 1.0)) if valence is not None else 0.0
+        except (TypeError, ValueError):
+            valence = 0.0
+        if evidence["signal_quality"] != "GOOD":
+            return {
+                "arousal": None,
+                "valence": valence,
+                "label": "sensor-unavailable",
+                "stress_label": "UNAVAILABLE",
+                "description": "Physiology unavailable; rely on the user's own report.",
+            }
+        arousal = evidence.get("arousal")
+        stress = evidence.get("stress_state", "UNAVAILABLE")
+        if arousal is None:
+            label = "physiology-incomplete"
+            description = "A valid pulse estimate is available, but arousal is unavailable."
+        else:
+            high = arousal >= 0.5
+            positive = valence >= 0.0
+            label = (
+                "aroused-positive" if high and positive else
+                "aroused-negative" if high else
+                "calm-positive" if positive else "calm-negative"
+            )
+            description = "Camera-derived physiology and voice features are uncertain context, not a mood diagnosis."
+        return {
+            "arousal": arousal,
+            "valence": valence,
+            "label": label,
+            "stress_label": stress,
+            "description": description,
+        }
 
     def _fused_from_context(self, context):
-        """Provide HUD labels while keeping the model payload score-only."""
+        """Provide HUD labels while keeping model context evidence-gated."""
         fused = self._fused_from_current_state()
-        if context.get("signal_quality") == "UNAVAILABLE":
+        if context.get("signal_quality") != "GOOD":
             fused["label"] = "UNAVAILABLE"
         return fused
 
     def _build_scored_context(self, fused):
-        def score(value, low, high, invert=False, default=3.0):
+        evidence = build_evidence_context(self.current_state)
+        quality = evidence["signal_quality"]
+
+        def score(value, low, high, invert=False):
             if value is None:
-                return default
+                return None
             normalized = float(np.clip((float(value) - low) / (high - low), 0.0, 1.0))
             if invert:
                 normalized = 1.0 - normalized
             return round(1.0 + 4.0 * normalized, 1)
 
-        arousal = float(np.clip(fused.get("arousal", 0.5), 0.0, 1.0))
-        valence = float(np.clip(fused.get("valence", 0.0), -1.0, 1.0))
-        stress = str(fused.get("stress_label", "NORMAL")).upper()
-        quality = str(self.current_state.get("quality_status", "WEAK_SIGNAL")).upper()
-        stress_score = {"CALM": 1.0, "NORMAL": 3.0, "STRESSED": 5.0}.get(stress, 3.0)
-        arousal_score = round(1.0 + 4.0 * arousal, 1)
-        bio_score = round(0.7 * stress_score + 0.3 * arousal_score, 1) if quality == "GOOD" else 0.0
+        arousal = evidence.get("arousal") if quality == "GOOD" else None
+        hr = evidence.get("heart_rate") if quality == "GOOD" else None
+        rmssd = evidence.get("rmssd") if quality == "GOOD" else None
+        stress = evidence.get("stress_state", "UNAVAILABLE") if quality == "GOOD" else "UNAVAILABLE"
+        valence = fused.get("valence", 0.0)
+        stress_score = {"CALM": 1.0, "NORMAL": 3.0, "STRESSED": 5.0}.get(stress) if rmssd is not None else None
+        arousal_score = round(1.0 + 4.0 * arousal, 1) if arousal is not None else None
+        bio_score = (
+            round(0.7 * stress_score + 0.3 * arousal_score, 1)
+            if stress_score is not None and arousal_score is not None else None
+        )
         return {
             "bio_state_score_5": bio_score,
-            "bio_state_label": "UNAVAILABLE" if bio_score == 0.0 else "ACTIVE",
+            "bio_state_label": "UNAVAILABLE" if bio_score is None else "ACTIVE",
             "wesad_stress_label": stress,
             "wesad_stress_score_5": stress_score,
             "arousal_score_5": arousal_score,
-            "valence_score_5": round(1.0 + 2.0 * (valence + 1.0), 1),
-            "hr_score_5": score(self.current_state.get("heart_rate"), 50.0, 120.0),
-            "hrv_stress_load_5": score(self.current_state.get("hrv"), 10.0, 100.0, invert=True),
+            "voice_valence_score_5": round(1.0 + 2.0 * (valence + 1.0), 1),
+            "hr_score_5": score(hr, 50.0, 120.0),
+            "hrv_stress_load_5": score(rmssd, 10.0, 100.0, invert=True),
+            "heart_rate_bpm": hr,
+            "rmssd_ms": rmssd,
             "signal_quality": quality,
-            "roi_coverage": f"{self.current_state.get('roi_count', 0)}/3",
+            "evidence_reason": evidence.get("evidence_reason"),
+            "evidence_age_seconds": evidence.get("evidence_age_seconds"),
+            "roi_coverage": f"{evidence.get('roi_count', 0)}/3",
         }
 
     async def _update_valence(self):
@@ -488,6 +601,9 @@ class GeminiLiveEmotionAgent:
     async def _receive_server(self, ws):
         async for raw in ws:
             message = json.loads(raw)
+            usage = extract_usage_snapshot(message)
+            if usage is not None:
+                self._latest_usage_snapshot = usage
             content = message.get("serverContent", {})
             if content.get("interrupted"):
                 self._model_speaking = False
@@ -509,23 +625,41 @@ class GeminiLiveEmotionAgent:
                 inline = part.get("inlineData") or {}
                 if inline.get("data"):
                     self._model_speaking = True
+                    if self._first_audio_latency_ms is None and self._speech_started_at is not None:
+                        self._first_audio_latency_ms = round(
+                            (time.monotonic() - self._speech_started_at) * 1000.0, 1
+                        )
                     self.playback.enqueue(base64.b64decode(inline["data"]))
 
             if content.get("turnComplete"):
                 self._model_speaking = False
                 if self._input_text or self._output_text:
-                    fused = fuse_emotions(
-                        self.current_state.get("arousal"), self.current_state.get("valence"),
-                        hrv_rmssd=self.current_state.get("hrv"),
-                        heart_rate=self.current_state.get("heart_rate") or 70.0,
-                        stress_label=self.current_state.get("stress_state"),
-                        classifier_source="process_1_wesad",
+                    fused = self._fused_from_current_state()
+                    usage_delta = usage_snapshot_delta(
+                        self._latest_usage_snapshot, self._usage_at_previous_turn
                     )
+                    if self._latest_usage_snapshot is not None:
+                        self._usage_at_previous_turn = dict(self._latest_usage_snapshot)
+                    interaction_metadata = dict(self._interaction_telemetry)
+                    interaction_metadata.update({
+                        "first_audio_after_local_vad_ms": self._first_audio_latency_ms,
+                        "latest_usage_metadata": self._latest_usage_snapshot,
+                        # Live usageMetadata is session-cumulative where
+                        # provided, so this delta is a session-counter interval,
+                        # not an exact single-turn attribution.
+                        "usage_delta_since_previous_log": usage_delta,
+                        "usage_scope": "session_cumulative_snapshot_delta",
+                        "model": MODEL_NAME,
+                        "variant": self._variant,
+                        "context_policy": self._context_policy,
+                        "skill_mode": self._skill_mode,
+                    })
                     self.session_logger.log_entry(
                         self.current_state.get("heart_rate"), self.current_state.get("hrv"),
-                        fused["arousal"], fused["valence"], fused["label"],
+                        fused.get("arousal"), fused.get("valence"), fused.get("label"),
                         self._input_text, self._output_text,
                         raw_signal_summary=self._build_scored_context(fused),
+                        interaction_metadata=interaction_metadata,
                     )
                 self._output_text = ""
 

@@ -22,6 +22,17 @@ WebPulse is a local HCI prototype for:
 
 Research prototype only; not a medical device or diagnostic system.
 
+## Research extension: evidence-aware WebPulse agent
+
+The research branch adds a deterministic four-state rPPG evidence gate,
+freshness-aware physiology context, auditable procedural skills, and
+interaction cost/latency instrumentation. It also defines a controlled
+agent ablation protocol. These are implementation and evaluation tools;
+the measured A/B/C/D results are not yet claimed.
+
+- [Research implementation audit](docs/RESEARCH_AUDIT.md)
+- [Agent ablation protocol and run matrix](benchmark/README.md)
+
 ## **Future direction: federated learning**
 
 - **Privacy:** keep face video, rPPG, voice, and biodata on-device instead of uploading raw personal signals.

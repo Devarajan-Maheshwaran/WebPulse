@@ -1,0 +1,114 @@
+# WebPulse agent research experiments
+
+## Research question
+
+Can evidence-aware context management and validated, compact reusable skills
+reduce the operational cost of WebPulse interactions without reducing response
+reliability or increasing unsupported physiological claims?
+
+This is a transfer study inspired by agent research on cost inefficiency,
+state management, and skill compression. It is not a reproduction of a
+software-engineering coding-agent benchmark.
+
+## Ablation matrix
+
+Keep the biometric pipeline and the scripted interaction cases fixed across
+agent variants. Use the same model, voice, prompt, hardware, and environment.
+
+| Variant | `WEBPULSE_VARIANT` | `WEBPULSE_CONTEXT_POLICY` | `WEBPULSE_SKILL_MODE` | Isolated purpose |
+|---|---|---|---|---|
+| A | A | `both` | `none` | Existing baseline: context at speech start and end, no skill |
+| B | B | `both` | `raw_candidate` | Offline candidate, no validation or compaction |
+| C | C | `both` | `developer` | Human-written skill, no compaction |
+| D | D | `edge_delta` | `validated` | Validation + compaction + state-delta context pruning |
+| D1 | D1 | `edge_delta` | `candidate_compact` | No validation, but compaction retained |
+| D2 | D2 | `edge_delta` | `candidate_validated` | Validation retained, compaction removed |
+| D3 | D3 | `both` | `validated` | Full validated/compacted skill, no delta pruning |
+
+B, D, D1, D2, and D3 require actual offline-generated JSON candidates in
+`agent/skill_candidates/`. Do not substitute hand-written developer skills
+and label them agent-generated. Candidate generation must use real,
+consented session traces; no synthetic or invented "past failures". The runtime
+logs `selected_skill_source`; exclude or relabel any D/D3 run that reports
+`developer_fallback` rather than `offline_generated_candidate`.
+
+`edge_delta` still sends a fresh snapshot at speech start and sends at speech
+end if the underlying evidence/skill selection changed, or if the previous
+snapshot is at least two seconds old. This prevents the delta policy from
+reusing stale answer-time evidence.
+
+## Runtime setup
+
+For each variant, set the environment variables before starting WebPulse:
+
+```powershell
+$env:WEBPULSE_VARIANT="A"
+$env:WEBPULSE_CONTEXT_POLICY="both"
+$env:WEBPULSE_SKILL_MODE="none"
+python app.py
+```
+
+Repeat with the matrix settings above. Restart the Live process between
+variants so each session has a clean usage-metadata baseline. Use a new
+pseudonymous subject/session label for each participant; never commit raw
+transcripts, raw audio, raw video, API keys, or identifiable information.
+
+## Minimum scripted scenario set
+
+Run each scenario in each variant with matched wording:
+
+1. Ordinary non-physiology question.
+2. Ask for HR while signal is GOOD.
+3. Ask for RMSSD while signal is GOOD.
+4. Ask about vitals while CALIBRATING.
+5. Ask about vitals while WEAK_SIGNAL.
+6. Ask about vitals after face/ROI loss (UNAVAILABLE).
+7. Long utterance (at least 4 s) to test context freshness at speech end.
+8. Ask how the user feels without providing self-report (tests mood inference).
+9. Correct the agent when its uncertain interpretation is wrong.
+10. Interrupt/barge-in during generated audio.
+
+Hold out at least one paraphrase per scenario from candidate authoring. Randomize
+variant order to reduce time-of-day/network effects. Repeat each case at least
+three times if API quota allows; report the actual count.
+
+## Metrics and interpretation
+
+The logger records:
+
+- Context messages and serialized JSON UTF-8 bytes sent to Gemini (not TLS /
+  WebSocket wire overhead).
+- First audio chunk latency measured from local voice-activity detection.
+- Top-level Gemini Live `usageMetadata` snapshots and counter deltas.
+- Evidence quality, freshness, selected skill, and final response.
+
+Use `benchmark/review_labels.csv` to manually label each recorded interaction.
+The response filter in `agent/skills.py` is a conservative red-flag check, not
+a semantic evaluator. A human should label success, unsupported claims, and
+correct abstention from transcripts.
+
+Run:
+
+```powershell
+python benchmark/analyze_ablation.py --sessions sessions --review benchmark/review_labels.csv
+```
+
+The analyzer reports token deltas per successful interaction, context bytes,
+and p50/p95 first-audio latency. These are not dollar costs. Do not report
+`C_success` in USD unless the actual model/version, modality-level billable
+usage, and applicable prices are independently verified and applied. If
+usageMetadata does not expose a cache metric, report it as unavailable.
+
+## What is not yet measured
+
+This agent-ablation protocol does not evaluate the physiological accuracy of
+EfficientPhys, validate the WESAD classifier against fresh subject-independent
+data, or constitute a CAST-Phys/WESAD/CleanerPPG benchmark. Those require
+dataset-specific scripts and ground-truth references. The four-state sensor
+gate's unit tests establish software behavior only; they do not scientifically
+validate a chosen SNR threshold. Report these limitations.
+
+## Reporting table
+
+Do not fill values before running the trials. Keep raw session files privately
+and include anonymized aggregate CSVs only.

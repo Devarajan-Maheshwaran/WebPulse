@@ -47,7 +47,9 @@ class SessionLogger:
         self.is_active = True
         return self.current_session_id
 
-    def log_entry(self, heart_rate, rmssd, arousal_score, valence_score, emotion_label, transcript, llm_response, raw_signal_summary=None):
+    def log_entry(self, heart_rate, rmssd, arousal_score, valence_score, emotion_label,
+                  transcript, llm_response, raw_signal_summary=None,
+                  interaction_metadata=None):
         """
         Log a timestamped record entry within the active session.
         
@@ -81,7 +83,8 @@ class SessionLogger:
             "emotion_label": emotion_label,
             "transcript": transcript or "",
             "llm_response": llm_response or "",
-            "raw_signal_summary": raw_signal_summary or {}
+            "raw_signal_summary": raw_signal_summary or {},
+            "interaction_metadata": interaction_metadata or {}
         }
         self.records.append(record)
         return True
@@ -127,7 +130,8 @@ class SessionLogger:
             "valence_score",
             "emotion_label",
             "transcript",
-            "llm_response"
+            "llm_response",
+            "interaction_metadata_json"
         ]
 
         with open(csv_path, "w", newline="", encoding="utf-8") as f:
@@ -135,6 +139,9 @@ class SessionLogger:
             writer.writeheader()
             for rec in self.records:
                 row = {k: rec.get(k, "") for k in fieldnames}
+                row["interaction_metadata_json"] = json.dumps(
+                    rec.get("interaction_metadata", {}), separators=(",", ":")
+                )
                 writer.writerow(row)
 
         return {
