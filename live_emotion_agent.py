@@ -306,6 +306,9 @@ class GeminiLiveEmotionAgent:
         self._input_text = ""
         self._output_text = ""
         self._variant = os.getenv("WEBPULSE_VARIANT", "unlabeled").upper()
+        self._sensor_feed_mode = os.getenv("WEBPULSE_SENSOR_FEED", "camera_live").lower()
+        if self._sensor_feed_mode not in {"camera_live", "replay"}:
+            raise ValueError("WEBPULSE_SENSOR_FEED must be camera_live or replay")
         self._context_policy = os.getenv("WEBPULSE_CONTEXT_POLICY", "both").lower()
         if self._context_policy not in {"both", "edge_delta"}:
             raise ValueError("WEBPULSE_CONTEXT_POLICY must be both or edge_delta")
@@ -366,7 +369,11 @@ class GeminiLiveEmotionAgent:
                 "model": MODEL_NAME,
                 "voice": VOICE_NAME,
                 "thinking_level": "MEDIUM",
-                "rppg_backend": os.getenv("RPPG_BACKEND", "deep"),
+                "sensor_feed_mode": self._sensor_feed_mode,
+                "rppg_backend": (
+                    os.getenv("RPPG_BACKEND", "deep")
+                    if self._sensor_feed_mode == "camera_live" else None
+                ),
                 "snr_threshold_db": os.getenv(
                     "WEBPULSE_SNR_THRESHOLD_DB", "-5.0"
                 ),
@@ -606,6 +613,8 @@ class GeminiLiveEmotionAgent:
                 "near_hr_search_limit": self.current_state.get("near_hr_search_limit"),
                 "runtime_backend": self.current_state.get("backend_used"),
                 "execution_provider": self.current_state.get("execution_provider"),
+                "replay_source_backend": context.get("replay_source_backend"),
+                "replay_source_execution_provider": context.get("replay_source_execution_provider"),
                 "roi_count": self.current_state.get("roi_count"),
                 "evidence_source": context.get("evidence_source"),
                 "evidence_fixture_id": context.get("evidence_fixture_id"),
@@ -617,6 +626,9 @@ class GeminiLiveEmotionAgent:
             "evidence_fixture_id": context.get("evidence_fixture_id"),
             "replay_source_session_id": context.get("replay_source_session_id"),
             "replay_source_record_index": context.get("replay_source_record_index"),
+            "replay_source_capture_timestamp": context.get("replay_source_capture_timestamp"),
+            "replay_source_backend": context.get("replay_source_backend"),
+            "sensor_feed_mode": self._sensor_feed_mode,
             "selected_skill": skill_name if skill else None,
             "selected_skill_source": (
                 skill.get("candidate_source") if skill else None
@@ -893,7 +905,11 @@ class GeminiLiveEmotionAgent:
                         "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                         "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
                         "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v2_replay_aware"),
-                        "rppg_backend_requested": os.getenv("RPPG_BACKEND", "deep"),
+                        "sensor_feed_mode": self._sensor_feed_mode,
+                        "rppg_backend_requested": (
+                            os.getenv("RPPG_BACKEND", "deep")
+                            if self._sensor_feed_mode == "camera_live" else None
+                        ),
                         "rppg_backend_actual": self.current_state.get("backend_used"),
                     })
 
