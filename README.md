@@ -16,7 +16,9 @@
 WebPulse is a local HCI prototype for:
 
 - **Contactless pulse estimation:** estimates heart rate and pulse-rate variability (PRV) from forehead and bilateral-cheek ROIs.
-- **Experimental physiological context:** derives features from camera pulse peaks and passes them through an inherited WESAD-related classifier; these outputs are not ground-truth emotion labels.
+- **Experimental physiological context:** derives camera pulse-variability features and exposes a provenance-labelled CALM/NORMAL/STRESSED stress proxy when available. This is not a ground-truth psychological stress or emotion label.
+- **Affect-signal context:** separates physiological arousal from a heuristic pitch/energy voice-tone cue; neither proves the user's subjective emotion.
+- **Task-aware Gemini Live:** distinguishes measurement requests, experimental stress/affect assessment, emotional support, and general conversation.
 - **Gemini Live context:** shares bounded physiological context only when evidence passes the software gate; otherwise measurements are suppressed.
 - **Local voice loop:** streams microphone audio and plays responses without a separate cloud audio service.
 
@@ -114,8 +116,9 @@ The broker carries raw local state. The Live agent converts it into model-facing
 - 16 kHz PCM microphone input and 24 kHz speaker output.
 - `clientContent` with `turnComplete: false` for answer-time physiology context.
 - User audio is the only generation trigger; idle telemetry is retained locally.
-- Speaker playback is filtered from microphone forwarding, while genuine speech can barge in and clear the playback queue.
-- The system prompt treats the scores as uncertain research context and avoids medical claims.
+- Speaker playback is filtered from microphone forwarding; barge-in is disabled while playback and its echo tail are active.
+- Voice-affect analysis receives only user-speech chunks accepted while playback is idle.
+- The system prompt reports qualified experimental stress and affect proxies, prioritizes user self-report, and avoids diagnostic claims.
 
 ## Research basis
 
