@@ -533,7 +533,7 @@ class GeminiLiveEmotionAgent:
         # context, but commit it only after the WebSocket send succeeds.
         answer_fused = self._fused_from_context(context)
         answer_summary = self._build_scored_context(answer_fused)
-        signature = self._context_signature(context)
+        signature = context_dispatch_signature(context)
 
         if not should_send_context(
             context, self._last_state_signature, force=force
