@@ -203,6 +203,7 @@ class TestSkillGates(unittest.TestCase):
             "What is my affect?": "affect_signal_assessment",
             "Can you tell me if I am": "affect_signal_assessment",
             "I am anxious about tomorrow's exam.": "emotional_support",
+            "I'm stressed about this presentation.": "emotional_support",
             "Hello WebPulse.": "general_conversation",
         }
         for utterance, expected in cases.items():
