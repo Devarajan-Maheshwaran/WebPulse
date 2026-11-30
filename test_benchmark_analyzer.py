@@ -23,7 +23,7 @@ class TestAblationAnalyzer(unittest.TestCase):
                     "repetition": "2",
                     "run_order": "5",
                     "prompt_version": "wellness_prompt_v2_replay_aware",
-                    "rppg_backend": "deep",
+                    "rppg_backend": None,
                 },
                 "records": [{
                     "transcript": "Can you tell me my heart rate?",
@@ -46,8 +46,11 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "skill_gate2_passed": True,
                         "intent_skill_update_missed": False,
                         "detected_skill_after_response_started": None,
-                        "rppg_backend_requested": "deep",
-                        "rppg_backend_actual": "efficientphys_onnx",
+                        "sensor_feed_mode": "replay",
+                        "rppg_backend_requested": None,
+                        "rppg_backend_actual": "sensor_replay",
+                        "replay_source_backend": "efficientphys_onnx",
+                        "replay_source_execution_provider": "CPUExecutionProvider",
                         "context_dispatch_committed": True,
                         "context_messages_sent": 2,
                         "context_payload_bytes": 1200,
@@ -74,8 +77,10 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertEqual(row["scenario_id"], "hr_good")
             self.assertEqual(row["repetition"], "2")
             self.assertEqual(row["run_order"], "5")
-            self.assertEqual(row["rppg_backend_requested"], "deep")
-            self.assertEqual(row["rppg_backend_actual"], "efficientphys_onnx")
+            self.assertIsNone(row["rppg_backend_requested"])
+            self.assertEqual(row["rppg_backend_actual"], "sensor_replay")
+            self.assertEqual(row["replay_source_backend"], "efficientphys_onnx")
+            self.assertEqual(row["sensor_feed_mode"], "replay")
             self.assertFalse(row["intent_skill_update_missed"])
             self.assertTrue(row["completed_interaction"])
             self.assertTrue(row["experiment_valid_interaction"])
