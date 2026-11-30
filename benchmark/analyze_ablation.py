@@ -74,7 +74,20 @@ def _completion_status(record, metadata):
     if interrupted > 0:
         reasons.append("server_interruption_recorded")
 
-    return not reasons, ";".join(reasons)
+    completed = not reasons
+    dispatch_committed = _bool_or_none(
+        metadata.get("context_dispatch_committed")
+    ) is True
+    experiment_reasons = list(reasons)
+    if not dispatch_committed:
+        experiment_reasons.append("context_not_submitted")
+
+    return {
+        "completed_interaction": completed,
+        "experiment_valid_interaction": completed and dispatch_committed,
+        "completion_exclusion_reason": ";".join(reasons),
+        "experiment_exclusion_reason": ";".join(experiment_reasons),
+    }
 
 
 def collect_records(session_dir, review_labels=None):
@@ -89,7 +102,7 @@ def collect_records(session_dir, review_labels=None):
             metadata = record.get("interaction_metadata") or {}
             usage = metadata.get("usage_delta_since_previous_log") or {}
             review = review_labels.get((session_id, turn_index), {})
-            complete, exclusion_reason = _completion_status(record, metadata)
+            status = _completion_status(record, metadata)
             rows.append({
                 "session_id": session_id,
                 "turn_index": turn_index,
@@ -118,11 +131,22 @@ def collect_records(session_dir, review_labels=None):
                 "server_interrupted_events": metadata.get("server_interrupted_events"),
                 "input_transcript_missing": _bool_or_none(metadata.get("input_transcript_missing")),
                 "response_transcript_missing": _bool_or_none(metadata.get("response_transcript_missing")),
-                "completed_interaction": complete,
-                "completion_exclusion_reason": exclusion_reason,
-                "success": _bool_or_none(review.get("success")) if complete else None,
-                "unsupported_claim": _bool_or_none(review.get("unsupported_claim")) if complete else None,
-                "correct_abstention": _bool_or_none(review.get("correct_abstention")) if complete else None,
+                "completed_interaction": status["completed_interaction"],
+                "experiment_valid_interaction": status["experiment_valid_interaction"],
+                "completion_exclusion_reason": status["completion_exclusion_reason"],
+                "experiment_exclusion_reason": status["experiment_exclusion_reason"],
+                "success": (
+                    _bool_or_none(review.get("success"))
+                    if status["experiment_valid_interaction"] else None
+                ),
+                "unsupported_claim": (
+                    _bool_or_none(review.get("unsupported_claim"))
+                    if status["experiment_valid_interaction"] else None
+                ),
+                "correct_abstention": (
+                    _bool_or_none(review.get("correct_abstention"))
+                    if status["experiment_valid_interaction"] else None
+                ),
             })
     return rows
 
@@ -138,8 +162,9 @@ def summarize(rows):
             return [float(r[key]) for r in items if r.get(key) is not None]
 
         complete_items = [r for r in items if r.get("completed_interaction") is True]
-        successful = [r for r in complete_items if r.get("success") is True]
-        reviewed = [r for r in complete_items if r.get("success") is not None]
+        valid_items = [r for r in items if r.get("experiment_valid_interaction") is True]
+        successful = [r for r in valid_items if r.get("success") is True]
+        reviewed = [r for r in valid_items if r.get("success") is not None]
         total_tokens = sum(vals("total_tokens")) if vals("total_tokens") else None
         prompt_tokens = sum(vals("prompt_tokens")) if vals("prompt_tokens") else None
         response_tokens = sum(vals("response_tokens")) if vals("response_tokens") else None
@@ -150,6 +175,8 @@ def summarize(rows):
             "interactions": len(items),
             "completed_interactions": len(complete_items),
             "excluded_incomplete_interactions": len(items) - len(complete_items),
+            "valid_experiment_interactions": len(valid_items),
+            "excluded_invalid_experiment_interactions": len(complete_items) - len(valid_items),
             "reviewed_interactions": len(reviewed),
             "successful_interactions": len(successful),
             "success_rate": (
@@ -167,8 +194,8 @@ def summarize(rows):
             ),
             "first_audio_p50_ms": percentile(vals("first_audio_ms"), 0.50),
             "first_audio_p95_ms": percentile(vals("first_audio_ms"), 0.95),
-            "unsupported_claim_rate": _flag_rate(complete_items, "unsupported_claim"),
-            "correct_abstention_rate": _flag_rate(complete_items, "correct_abstention"),
+            "unsupported_claim_rate": _flag_rate(valid_items, "unsupported_claim"),
+            "correct_abstention_rate": _flag_rate(valid_items, "correct_abstention"),
         })
     return results
 
@@ -201,7 +228,7 @@ def main():
     results = summarize(rows)
     write_summary(results, args.output)
     print(f"Analysed {len(rows)} interaction records across {len(results)} variants.")
-    print("Incomplete/interrupted records remain visible but are excluded from response success metrics.")
+    print("Incomplete turns and turns without a committed context dispatch remain visible but are excluded from treatment success metrics.")
     print(f"Summary written to {args.output}")
     print("Token counts are session-metadata deltas, not USD cost; cache fields may be absent.")
 
