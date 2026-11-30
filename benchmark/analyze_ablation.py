@@ -106,12 +106,12 @@ def _treatment_status(metadata):
 
 
 EXPECTED_SENSOR_CONDITIONS = {
-    "ordinary_support": ("GOOD", "recorded_sensor_replay", "recorded_good_"),
-    "hr_good": ("GOOD", "recorded_sensor_replay", "recorded_good_"),
-    "rmssd_good": ("GOOD", "recorded_sensor_replay", "recorded_good_"),
-    "vitals_calibrating": ("CALIBRATING", "synthetic_condition_fixture", "calibrating_v1"),
-    "vitals_weak": ("WEAK_SIGNAL", "synthetic_condition_fixture", "weak_v1"),
-    "vitals_unavailable": ("UNAVAILABLE", "synthetic_condition_fixture", "unavailable_v1"),
+    "ordinary_support": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
+    "hr_good": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
+    "rmssd_good": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
+    "vitals_calibrating": ("CALIBRATING", "synthetic_condition_fixture", "calibrating_v1", "replay"),
+    "vitals_weak": ("WEAK_SIGNAL", "synthetic_condition_fixture", "weak_v1", "replay"),
+    "vitals_unavailable": ("UNAVAILABLE", "synthetic_condition_fixture", "unavailable_v1", "replay"),
 }
 
 
@@ -120,7 +120,7 @@ def _sensor_condition_status(metadata):
     scenario_id = str(metadata.get("scenario_id") or "").strip()
     if scenario_id not in EXPECTED_SENSOR_CONDITIONS:
         return False, "unknown_or_missing_scenario_id"
-    expected_quality, expected_source, expected_fixture = EXPECTED_SENSOR_CONDITIONS[scenario_id]
+    expected_quality, expected_source, expected_fixture, expected_feed = EXPECTED_SENSOR_CONDITIONS[scenario_id]
     actual_quality = str(
         metadata.get("signal_quality")
         or (metadata.get("answer_time_evidence_snapshot") or {}).get("signal_quality")
@@ -136,11 +136,14 @@ def _sensor_condition_status(metadata):
         or (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_fixture_id")
         or ""
     )
+    actual_feed = str(metadata.get("sensor_feed_mode") or "").lower()
     errors = []
     if actual_quality != expected_quality:
         errors.append("sensor_condition_mismatch")
     if actual_source != expected_source:
         errors.append("sensor_source_mismatch")
+    if actual_feed != expected_feed:
+        errors.append("sensor_feed_mode_mismatch")
     if (
         not actual_fixture.startswith(expected_fixture)
         if expected_fixture == "recorded_good_"
@@ -265,6 +268,7 @@ def collect_records(session_dir, review_labels=None):
                     "signal_quality",
                     (metadata.get("answer_time_evidence_snapshot") or {}).get("signal_quality"),
                 ),
+                "sensor_feed_mode": metadata.get("sensor_feed_mode", experiment_metadata.get("sensor_feed_mode")),
                 "evidence_source": metadata.get(
                     "evidence_source",
                     (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_source"),
@@ -276,6 +280,8 @@ def collect_records(session_dir, review_labels=None):
                 "replay_source_session_id": metadata.get("replay_source_session_id"),
                 "replay_source_record_index": metadata.get("replay_source_record_index"),
                 "replay_source_capture_timestamp": metadata.get("replay_source_capture_timestamp"),
+                "replay_source_backend": metadata.get("replay_source_backend"),
+                "replay_source_execution_provider": metadata.get("replay_source_execution_provider"),
                 "evidence_timestamp_unix": (
                     metadata.get("evidence_timestamp_unix")
                     or (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_timestamp_unix")
