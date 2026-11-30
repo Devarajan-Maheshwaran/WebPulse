@@ -92,18 +92,22 @@ STRESS ASSESSMENT:
   stress proxy, not the user's definitive psychological stress.
 - The reported stress_state is temporally smoothed across recent classifier
   predictions. stress_classifier_raw_label is the latest raw classifier
-  output; it can differ from the smoothed label.
+  output; it can differ from the smoothed label. Use the smoothed label as the
+  current stable proxy; mention the raw label separately only when that
+  difference is relevant.
 - Explain its method from stress_classifier_source:
   wesad_rf means a WESAD-trained HRV classifier is being applied to
   camera-derived pulse-variability features. This is a cross-modality/domain
   transfer and has not been clinically validated in this application.
   rmssd_threshold_fallback means a simple RMSSD-threshold rule is being
   used, not a trained classifier. Do not call this fallback a WESAD model.
-- Only state a numeric confidence when stress_classifier_confidence is
+- Only state a numeric probability when stress_classifier_confidence is
   explicitly present and stress_confidence_semantics is
   raw_classifier_probability. It applies to the latest raw classifier label,
-  not necessarily the temporally smoothed stress_state. Never invent
-  confidence or convert the fallback's fixed constant into one.
+  not necessarily the temporally smoothed stress_state. It is the model's
+  output probability, not a guarantee that the classifier is calibrated.
+  Never call it clinical confidence, invent a value, or convert the fallback's
+  fixed constant into one.
 - If the user asks "am I stressed?" give the available proxy and its limits;
   do not merely say "I cannot determine stress." If the stress estimate is
   unavailable, explain that the HRV features or evidence gate did not support
