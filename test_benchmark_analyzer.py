@@ -4,7 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from benchmark.analyze_ablation import collect_records, summarize
+from benchmark.analyze_ablation import (
+    collect_records,
+    load_review_labels,
+    summarize,
+)
 
 
 class TestAblationAnalyzer(unittest.TestCase):
@@ -62,7 +66,8 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertEqual(row["rppg_backend_requested"], "deep")
             self.assertEqual(row["rppg_backend_actual"], "efficientphys_onnx")
             self.assertTrue(row["intent_skill_update_missed"])
-            self.assertTrue(row["completed_interaction"])\n            self.assertTrue(row["experiment_valid_interaction"])
+            self.assertTrue(row["completed_interaction"])
+            self.assertTrue(row["experiment_valid_interaction"])
             self.assertEqual(
                 row["detected_skill_after_response_started"],
                 "physiology_explanation",
@@ -71,8 +76,9 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertEqual(summary[0]["variant"], "D")
             self.assertEqual(summary[0]["interactions"], 1)
             self.assertEqual(summary[0]["completed_interactions"], 1)
+            self.assertEqual(summary[0]["valid_experiment_interactions"], 1)
 
-    def test_incomplete_turn_cannot_inflate_success_rate(self):
+    def test_incomplete_turn_and_missing_dispatch_cannot_inflate_success(self):
         with tempfile.TemporaryDirectory() as directory:
             session_id = "session_incomplete"
             session = {
@@ -83,6 +89,7 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "transcript": "Tell me my heart rate.",
                         "llm_response": "Your estimate is 72 BPM.",
                         "interaction_metadata": {
+                            "context_dispatch_committed": True,
                             "server_turn_complete_events": 1,
                             "server_interrupted_events": 0,
                         },
@@ -91,9 +98,19 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "transcript": "Tell me my heart rate.",
                         "llm_response": "Your estimate is",
                         "interaction_metadata": {
+                            "context_dispatch_committed": True,
                             "server_turn_complete_events": 0,
                             "server_interrupted_events": 1,
                             "response_transcript_missing": True,
+                        },
+                    },
+                    {
+                        "transcript": "Tell me my heart rate.",
+                        "llm_response": "Your estimate is 72 BPM.",
+                        "interaction_metadata": {
+                            "context_dispatch_committed": False,
+                            "server_turn_complete_events": 1,
+                            "server_interrupted_events": 0,
                         },
                     },
                 ],
@@ -109,31 +126,46 @@ class TestAblationAnalyzer(unittest.TestCase):
                                 "unsupported_claim", "correct_abstention", "notes"],
                 )
                 writer.writeheader()
-                writer.writerow({
-                    "session_id": session_id, "turn_index": 1,
-                    "success": "true", "unsupported_claim": "false",
-                    "correct_abstention": "", "notes": "complete response",
-                })
-                writer.writerow({
-                    "session_id": session_id, "turn_index": 2,
-                    "success": "true", "unsupported_claim": "false",
-                    "correct_abstention": "", "notes": "response was cut off",
-                })
+                for turn_index, notes in (
+                    (1, "complete response"),
+                    (2, "response was interrupted"),
+                    (3, "context dispatch failed"),
+                ):
+                    writer.writerow({
+                        "session_id": session_id,
+                        "turn_index": turn_index,
+                        "success": "true",
+                        "unsupported_claim": "false",
+                        "correct_abstention": "",
+                        "notes": notes,
+                    })
 
-            rows = collect_records(directory, __import__(
-                "benchmark.analyze_ablation", fromlist=["load_review_labels"]
-            ).load_review_labels(labels_path))
+            rows = collect_records(
+                directory, load_review_labels(labels_path)
+            )
             self.assertTrue(rows[0]["completed_interaction"])
-            self.assertFalse(rows[1]["completed_interaction"])\n            self.assertFalse(rows[1]["experiment_valid_interaction"])
-            self.assertIn("server_interruption_recorded", rows[1]["completion_exclusion_reason"])
+            self.assertTrue(rows[0]["experiment_valid_interaction"])
+            self.assertFalse(rows[1]["completed_interaction"])
+            self.assertFalse(rows[1]["experiment_valid_interaction"])
+            self.assertIn(
+                "server_interruption_recorded",
+                rows[1]["completion_exclusion_reason"],
+            )
+            self.assertTrue(rows[2]["completed_interaction"])
+            self.assertFalse(rows[2]["experiment_valid_interaction"])
+            self.assertIn(
+                "context_not_submitted",
+                rows[2]["experiment_exclusion_reason"],
+            )
             self.assertIsNone(rows[1]["success"])
+            self.assertIsNone(rows[2]["success"])
 
             summary = summarize(rows)[0]
-            self.assertEqual(summary["interactions"], 2)
-            self.assertEqual(summary["completed_interactions"], 1)
+            self.assertEqual(summary["interactions"], 3)
+            self.assertEqual(summary["completed_interactions"], 2)
             self.assertEqual(summary["excluded_incomplete_interactions"], 1)
             self.assertEqual(summary["valid_experiment_interactions"], 1)
-            self.assertEqual(summary["excluded_invalid_experiment_interactions"], 0)
+            self.assertEqual(summary["excluded_invalid_experiment_interactions"], 1)
             self.assertEqual(summary["reviewed_interactions"], 1)
             self.assertEqual(summary["successful_interactions"], 1)
             self.assertEqual(summary["success_rate"], 1.0)
