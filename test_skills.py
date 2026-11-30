@@ -4,6 +4,7 @@ from copy import deepcopy
 from agent.skills import (
     DEVELOPER_SKILLS,
     REQUIRED_INVARIANTS,
+    detect_user_task,
     check_faithfulness,
     compact_skill,
     evaluate_skill_scenarios,
@@ -187,6 +188,47 @@ class TestSkillGates(unittest.TestCase):
         self.assertEqual(
             skill_context_fields("validated", "physiology_explanation"),
             {"selected_skill": "physiology_explanation"},
+        )
+
+    def test_intended_task_detection_covers_measurement_stress_affect_and_support(self):
+        cases = {
+            "Can you tell me my heart rate?": "heart_rate_measurement",
+            "What is my RMSSD?": "pulse_variability_measurement",
+            "What is my stress level?": "stress_assessment",
+            "Am I stressed?": "stress_assessment",
+            "Can you assess my stress?": "stress_assessment",
+            "How am I feeling right now?": "affect_signal_assessment",
+            "Can you tell me if I am": "affect_signal_assessment",
+            "I am anxious about tomorrow's exam.": "emotional_support",
+            "Hello WebPulse.": "general_conversation",
+        }
+        for utterance, expected in cases.items():
+            with self.subTest(utterance=utterance):
+                self.assertEqual(detect_user_task(utterance), expected)
+
+    def test_stress_and_affect_assessment_requests_use_physiology_skill(self):
+        for utterance in (
+            "Am I stressed?",
+            "How am I feeling right now?",
+            "Can you assess my stress?",
+        ):
+            with self.subTest(utterance=utterance):
+                self.assertEqual(
+                    select_skill_name("GOOD", user_text=utterance),
+                    "physiology_explanation",
+                )
+
+    def test_self_report_without_assessment_remains_emotional_support(self):
+        self.assertEqual(
+            detect_user_task("I feel anxious about my exam."),
+            "emotional_support",
+        )
+        self.assertEqual(
+            select_skill_name(
+                "GOOD",
+                user_text="I feel anxious about my exam.",
+            ),
+            "context_aware_conversation",
         )
 
 
