@@ -14,6 +14,9 @@ class TestEvidenceContext(unittest.TestCase):
             "hrv": 38.0,
             "arousal": 0.55,
             "stress_state": "NORMAL",
+            "stress_classifier_source": "wesad_rf",
+            "stress_classifier_confidence": 0.72,
+            "stress_classifier_raw_label": "NORMAL",
         }
 
     def test_good_fresh_measurements_are_preserved(self):
@@ -93,6 +96,58 @@ class TestEvidenceContext(unittest.TestCase):
         result = build_evidence_context(self.base(), now_unix=101.0)
         self.assertEqual(result["evidence_source"], "camera_live")
         self.assertIsNone(result["evidence_fixture_id"])
+
+    def test_good_stress_estimate_preserves_method_and_model_probability(self):
+        result = build_evidence_context(self.base(), now_unix=101.0)
+        self.assertEqual(result["stress_state"], "NORMAL")
+        self.assertEqual(result["stress_classifier_source"], "wesad_rf")
+        self.assertEqual(result["stress_classifier_confidence"], 0.72)
+        self.assertEqual(result["stress_confidence_semantics"], "model_probability")
+        self.assertTrue(result["stress_estimate_available"])
+
+    def test_threshold_fallback_has_no_claimed_model_confidence(self):
+        state = self.base()
+        state["stress_classifier_source"] = "rmssd_threshold_fallback"
+        state["stress_classifier_confidence"] = 0.85
+        result = build_evidence_context(state, now_unix=101.0)
+        self.assertEqual(result["stress_state"], "NORMAL")
+        self.assertEqual(result["stress_classifier_source"], "rmssd_threshold_fallback")
+        self.assertIsNone(result["stress_classifier_confidence"])
+        self.assertIsNone(result["stress_confidence_semantics"])
+
+    def test_unattributed_stress_label_is_not_exposed(self):
+        state = self.base()
+        state.pop("stress_classifier_source")
+        result = build_evidence_context(state, now_unix=101.0)
+        self.assertEqual(result["stress_state"], "UNAVAILABLE")
+        self.assertFalse(result["stress_estimate_available"])
+
+    def test_fresh_voice_tone_is_independent_of_biometric_gate(self):
+        state = self.base()
+        state.update({
+            "valence": -0.4,
+            "voice_valence_available": True,
+            "voice_valence_timestamp_unix": 100.5,
+            "voice_valence_source": "heuristic_pitch_energy",
+            "quality_status": "WEAK_SIGNAL",
+        })
+        result = build_evidence_context(state, now_unix=101.0)
+        self.assertEqual(result["signal_quality"], "WEAK_SIGNAL")
+        self.assertIsNone(result["heart_rate"])
+        self.assertEqual(result["voice_valence"], -0.4)
+        self.assertTrue(result["voice_valence_available"])
+        self.assertEqual(result["voice_valence_source"], "heuristic_pitch_energy")
+
+    def test_stale_voice_tone_is_not_reused(self):
+        state = self.base()
+        state.update({
+            "valence": 0.8,
+            "voice_valence_available": True,
+            "voice_valence_timestamp_unix": 90.0,
+        })
+        result = build_evidence_context(state, now_unix=101.0)
+        self.assertIsNone(result["voice_valence"])
+        self.assertFalse(result["voice_valence_available"])
 
 
 if __name__ == "__main__":
