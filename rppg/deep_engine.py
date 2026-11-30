@@ -297,11 +297,23 @@ class DeepRPPGEngine:
         sdnn = compute_sdnn(peaks, self.fps)
         stress = "UNAVAILABLE"
         arousal = None
+        stress_prediction_source = None
+        stress_prediction_confidence = None
+        stress_prediction_raw_label = None
         if rmssd is not None and sdnn is not None:
             prediction = self.wesad_classifier.predict(
                 rmssd, heart_rate=hr, sdnn=sdnn
             )
             if prediction.get("stress_state") != "UNAVAILABLE":
+                stress_prediction_source = prediction.get("source")
+                # Only the trained classifier emits a probability. The
+                # threshold fallback's historical 0.85 constant is not a
+                # calibrated confidence estimate and must not be shown as one.
+                stress_prediction_confidence = (
+                    prediction.get("confidence")
+                    if prediction.get("source") == "wesad_rf" else None
+                )
+                stress_prediction_raw_label = prediction.get("stress_state")
                 stress, temporal_arousal = self.stress_smoother.update(
                     prediction.get("stress_state", "UNAVAILABLE"),
                     prediction.get("arousal_score", map_hrv_to_arousal(rmssd)),
@@ -319,6 +331,9 @@ class DeepRPPGEngine:
             roi_hr_spread=roi_hr_spread,
             near_hr_search_limit=raw_hr >= 118.0,
             rmssd=rmssd, arousal=arousal, stress=stress, snr_db=snr_db,
+            stress_source=stress_prediction_source,
+            stress_confidence=stress_prediction_confidence,
+            stress_raw_label=stress_prediction_raw_label,
             roi_names=list(usable), gate_reason=decision.reason,
         )
 
@@ -326,6 +341,7 @@ class DeepRPPGEngine:
         self, quality, meta, confidence_low, hr=None, raw_hr=None,
         roi_hr_estimates=None, roi_hr_spread=None, near_hr_search_limit=False,
         rmssd=None, arousal=None, stress="UNAVAILABLE", snr_db=None,
+        stress_source=None, stress_confidence=None, stress_raw_label=None,
         roi_names=None, gate_reason=None
     ):
         return {
@@ -339,6 +355,14 @@ class DeepRPPGEngine:
             "rmssd": rmssd,
             "arousal_score": arousal,
             "stress_state": stress,
+            "stress_classifier_source": stress_source,
+            "stress_classifier_confidence": (
+                float(stress_confidence)
+                if stress_confidence is not None
+                and np.isfinite(float(stress_confidence))
+                else None
+            ),
+            "stress_classifier_raw_label": stress_raw_label,
             "predicted_bvp": float(self.bvp_buffer[-1]) if self.bvp_buffer else None,
             "backend": self.backend_type,
             "execution_provider": self.active_provider,

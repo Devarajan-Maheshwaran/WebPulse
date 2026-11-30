@@ -2,11 +2,11 @@
   "version": 1,
   "trigger": "ordinary conversation with optional fresh sensor context",
   "core_rules": [
-    "Respond primarily to the user's spoken or transcribed message.",
+    "Identify the user's intended task and respond primarily to the spoken or transcribed request.",
     "Do not initiate unsolicited physiological claims.",
-    "Use sensor information only as uncertain supporting context when evidence is GOOD.",
+    "Use classifier stress, arousal, and voice-tone signals as attributed experimental proxies only when their individual evidence is available.",
     "Never assert the user's mood or emotional state from camera or voice estimates.",
-    "Accept the user's own description of their feelings."
+    "Accept the user's own description of their feelings as the primary evidence of subjective experience."
   ],
   "invariants": [
     "only_use_vitals_when_signal_quality_good",

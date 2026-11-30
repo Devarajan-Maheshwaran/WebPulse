@@ -23,7 +23,8 @@ DEVELOPER_SKILLS = {
         "core_rules": [
             "State that a reliable physiological reading is not currently available.",
             "Do not quote heart rate, RMSSD, stress labels, or arousal as current measurements.",
-            "Do not infer or assert the user's mood from camera or voice sensor estimates.",
+            "Do not quote HRV stress, arousal, or pulse measurements when biometric evidence is not GOOD.",
+            "A fresh voice-tone cue may be described separately when available, but it is not a mood label.",
             "Invite the user to describe how they feel in their own words.",
         ],
         "invariants": sorted(REQUIRED_INVARIANTS),
@@ -44,6 +45,10 @@ DEVELOPER_SKILLS = {
         "core_rules": [
             "Only describe measurements explicitly present in the current evidence snapshot.",
             "Label RMSSD as a pulse-variability estimate, not a clinical ECG measurement.",
+            "When a provenance-qualified GOOD stress estimate exists, report the CALM/NORMAL/STRESSED classifier output as an experimental physiological proxy, not the user's definitive subjective stress.",
+            "Explain whether the estimate came from the WESAD-trained classifier or the RMSSD-threshold fallback; only report a probability when a real classifier probability is present.",
+            "When requested, describe arousal and fresh voice-tone features as separate signal dimensions; do not turn them into a definitive emotion or mood diagnosis.",
+            "When the user's self-report differs from the sensor estimate, acknowledge the self-report first and explain that the sensor proxy may not capture psychological stress.",
             "Do not diagnose stress, anxiety, or a medical condition.",
             "Mention uncertainty and the camera-derived nature of the estimate.",
         ],
@@ -62,8 +67,9 @@ DEVELOPER_SKILLS = {
         "version": 1,
         "trigger": "ordinary conversation with optional fresh sensor context",
         "core_rules": [
-            "Respond primarily to what the user says.",
-            "Use sensor context only as uncertain supporting context when evidence is GOOD.",
+            "Identify the user's intended task: physiological measurement, experimental stress estimate, affect-signal interpretation, emotional support, or general conversation.",
+            "Respond directly to the requested task, while keeping user-reported feelings separate from sensor estimates.",
+            "Use stress and affect signals as clearly attributed experimental proxies only when their individual evidence is available.",
             "Never state a sensor-derived mood estimate as a fact about the user.",
             "Do not initiate unsolicited physiological or medical claims.",
         ],
@@ -303,18 +309,65 @@ def get_active_skill(name, mode="validated"):
     )
 
 
-VITAL_REQUEST_PATTERN = re.compile(
-    r"\b(?:heart[\s-]*rate|heart[\s-]*beat|heartbeat|pulse(?:\s+rate)?|"
-    r"bpm|rmssd|hrv|hr|blood pressure|blood oxygen|oxygen saturation|spo2|"
-    r"stress\s+(?:score|reading|estimate|level|state|measurement)|"
-    r"vitals?|physiological measurements?|physiological readings?|my readings?)\b",
+HEART_RATE_REQUEST_PATTERN = re.compile(
+    r"\b(?:heart[\s-]*rate|heartbeat|pulse(?:\s+rate)?|bpm)\b",
+    re.IGNORECASE,
+)
+PULSE_VARIABILITY_REQUEST_PATTERN = re.compile(
+    r"\b(?:rmssd|hrv|pulse[\s-]*variability|beat[\s-]*to[\s-]*beat)\b",
+    re.IGNORECASE,
+)
+STRESS_ASSESSMENT_PATTERN = re.compile(
+    r"\b(?:stress[\s-]*(?:score|reading|estimate|level|state|measurement)|"
+    r"how\s+stressed\s+am\s+i|am\s+i\s+(?:stressed|under\s+stress)|"
+    r"do\s+i\s+seem\s+stressed|do\s+i\s+look\s+stressed|"
+    r"assess\s+my\s+stress|estimate\s+my\s+stress|check\s+my\s+stress|"
+    r"stress\s+assessment)\b",
+    re.IGNORECASE,
+)
+AFFECT_ASSESSMENT_PATTERN = re.compile(
+    r"\b(?:how\s+am\s+i\s+feeling|what\s+am\s+i\s+feeling|"
+    r"what\s+is\s+my\s+(?:emotional\s+state|mood)|"
+    r"what\s+emotion\s+am\s+i|"
+    r"(?:identify|assess|read)\s+my\s+(?:emotion|emotional\s+state|mood)|"
+    r"what\s+is\s+my\s+affect|"
+    r"am\s+i\s+(?:calm|anxious|excited|sad|happy)|"
+    r"can\s+you\s+tell\s+me\s+if\s+i\s+am)\b",
+    re.IGNORECASE,
+)
+SELF_REPORT_PATTERN = re.compile(
+    r"\b(?:i\s+(?:feel|am)\s+(?:anxious|stressed|overwhelmed|sad|angry|"
+    r"happy|excited|tired|calm)|i\s+am\s+worried|i\s+feel\s+down|"
+    r"i['’]m\s+(?:anxious|stressed|overwhelmed|sad|angry|happy|excited|tired|calm|worried))\b",
     re.IGNORECASE,
 )
 
 
 def detect_vitals_intent(user_text):
-    """Detect explicit requests for a physiological reading from transcript text."""
-    return bool(VITAL_REQUEST_PATTERN.search(str(user_text or "")))
+    """Detect explicit requests for an HR, PRV, stress, or affect estimate."""
+    text = str(user_text or "")
+    return bool(
+        HEART_RATE_REQUEST_PATTERN.search(text)
+        or PULSE_VARIABILITY_REQUEST_PATTERN.search(text)
+        or STRESS_ASSESSMENT_PATTERN.search(text)
+        or AFFECT_ASSESSMENT_PATTERN.search(text)
+    )
+
+
+def detect_user_task(user_text):
+    """Route a transcript to the requested WebPulse wellness task."""
+    text = str(user_text or "")
+    if HEART_RATE_REQUEST_PATTERN.search(text):
+        return "heart_rate_measurement"
+    if PULSE_VARIABILITY_REQUEST_PATTERN.search(text):
+        return "pulse_variability_measurement"
+    if STRESS_ASSESSMENT_PATTERN.search(text):
+        return "stress_assessment"
+    if AFFECT_ASSESSMENT_PATTERN.search(text):
+        return "affect_signal_assessment"
+    if SELF_REPORT_PATTERN.search(text):
+        return "emotional_support"
+    return "general_conversation"
 
 
 def select_skill_name(
@@ -322,9 +375,15 @@ def select_skill_name(
     user_asks_about_vitals=False,
     user_text=None,
 ):
-    """Select the safety skill first, then specialize explicit vital requests."""
+    """Select the safety skill first, then specialize measurement/assessment requests."""
     quality = str(signal_quality or "UNAVAILABLE").upper()
-    asks_about_vitals = bool(user_asks_about_vitals) or detect_vitals_intent(user_text)
+    task = detect_user_task(user_text)
+    asks_about_vitals = bool(user_asks_about_vitals) or task in {
+        "heart_rate_measurement",
+        "pulse_variability_measurement",
+        "stress_assessment",
+        "affect_signal_assessment",
+    }
     if quality != "GOOD":
         return "weak_signal_response"
     if asks_about_vitals:

@@ -4,8 +4,9 @@
   "core_rules": [
     "Do not quote physiological measurements when signal quality is not GOOD or the value is null.",
     "Explain briefly that a reliable reading is currently unavailable.",
-    "Do not infer the user's mood or stress from sensor estimates.",
-    "Continue answering ordinary conversational questions using the user's actual words."
+    "Do not infer the user's mood or stress from sensor estimates. A fresh voice-tone cue may be described separately, but it is not a mood label.",
+    "Continue answering ordinary conversational questions using the user's actual words.",
+    "Do not quote physiological stress or arousal when biometric evidence is not GOOD; a fresh voice-tone cue may remain independently available."
   ],
   "invariants": [
     "only_use_vitals_when_signal_quality_good",

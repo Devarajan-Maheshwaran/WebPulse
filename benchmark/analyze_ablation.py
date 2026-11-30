@@ -100,6 +100,82 @@ def _treatment_status(metadata):
     if mode != "none" and _bool_or_none(metadata.get("intent_skill_update_missed")) is True:
         errors.append("skill_intent_update_missed")
 
+    # The baseline explicitly requires both context edges. Edge-delta requires
+    # a start snapshot and sends an end update only when evidence actually
+    # changed or the previous snapshot became stale. A required update skipped
+    # because generation/playback had already begun is not a valid treatment.
+    context_policy = str(metadata.get("context_policy") or "").lower()
+    context_reasons = metadata.get("context_dispatch_reasons") or []
+    if not isinstance(context_reasons, list):
+        context_reasons = []
+    if "speech_start" not in context_reasons:
+        errors.append("speech_start_context_not_sent")
+    if context_policy == "both" and "speech_end" not in context_reasons:
+        errors.append("speech_end_context_not_sent_for_both_policy")
+    if _bool_or_none(metadata.get("speech_end_context_suppressed")) is True:
+        errors.append("required_speech_end_context_suppressed")
+
+    context_error_codes = {
+        "speech_start_context_not_sent",
+        "speech_end_context_not_sent_for_both_policy",
+        "required_speech_end_context_suppressed",
+    }
+    context_treatment_applied = not any(
+        error in context_error_codes for error in errors
+    )
+    return not errors, ";".join(errors), context_treatment_applied
+
+
+
+
+EXPECTED_SENSOR_CONDITIONS = {
+    "ordinary_support": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
+    "hr_good": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
+    "rmssd_good": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
+    "vitals_calibrating": ("CALIBRATING", "synthetic_condition_fixture", "calibrating_v1", "replay"),
+    "vitals_weak": ("WEAK_SIGNAL", "synthetic_condition_fixture", "weak_v1", "replay"),
+    "vitals_unavailable": ("UNAVAILABLE", "synthetic_condition_fixture", "unavailable_v1", "replay"),
+}
+
+
+def _sensor_condition_status(metadata):
+    """Verify that the answer-time sensor condition matches the scripted case."""
+    scenario_id = str(metadata.get("scenario_id") or "").strip()
+    if scenario_id not in EXPECTED_SENSOR_CONDITIONS:
+        return False, "unknown_or_missing_scenario_id"
+    expected_quality, expected_source, expected_fixture, expected_feed = EXPECTED_SENSOR_CONDITIONS[scenario_id]
+    actual_quality = str(
+        metadata.get("signal_quality")
+        or (metadata.get("answer_time_evidence_snapshot") or {}).get("signal_quality")
+        or ""
+    ).upper()
+    actual_source = str(
+        metadata.get("evidence_source")
+        or (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_source")
+        or ""
+    )
+    actual_fixture = str(
+        metadata.get("evidence_fixture_id")
+        or (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_fixture_id")
+        or ""
+    )
+    actual_feed = str(metadata.get("sensor_feed_mode") or "").lower()
+    errors = []
+    if actual_quality != expected_quality:
+        errors.append("sensor_condition_mismatch")
+    if actual_source != expected_source:
+        errors.append("sensor_source_mismatch")
+    if actual_feed != expected_feed:
+        errors.append("sensor_feed_mode_mismatch")
+    if (
+        not actual_fixture.startswith(expected_fixture)
+        if expected_fixture == "recorded_good_"
+        else actual_fixture != expected_fixture
+    ):
+        errors.append("sensor_fixture_mismatch")
+    if expected_source == "recorded_sensor_replay":
+        if not metadata.get("replay_source_session_id") or not metadata.get("replay_source_record_index"):
+            errors.append("recorded_replay_origin_missing")
     return not errors, ";".join(errors)
 
 
@@ -142,7 +218,8 @@ def _completion_status(record, metadata):
     dispatch_committed = _bool_or_none(
         metadata.get("context_dispatch_committed")
     ) is True
-    treatment_applied, treatment_reason = _treatment_status(metadata)
+    treatment_applied, treatment_reason, context_treatment_applied = _treatment_status(metadata)
+    sensor_condition_applied, sensor_condition_reason = _sensor_condition_status(metadata)
     experiment_reasons = list(reasons)
     if not dispatch_committed:
         experiment_reasons.append("context_not_submitted")
@@ -150,11 +227,16 @@ def _completion_status(record, metadata):
         experiment_reasons.extend(
             item for item in treatment_reason.split(";") if item
         )
+    if not sensor_condition_applied:
+        experiment_reasons.extend(
+            item for item in sensor_condition_reason.split(";") if item
+        )
 
     return {
         "completed_interaction": completed,
         "experiment_valid_interaction": (
             completed and dispatch_committed and treatment_applied
+            and sensor_condition_applied
         ),
         "completion_exclusion_reason": ";".join(reasons),
         "experiment_exclusion_reason": ";".join(experiment_reasons),
@@ -162,6 +244,9 @@ def _completion_status(record, metadata):
             item in treatment_reason.split(";")
             for item in {"unknown_variant", "context_policy_mismatch", "skill_mode_mismatch"}
         ),
+        "sensor_condition_applied": sensor_condition_applied,
+        "sensor_condition_exclusion_reason": sensor_condition_reason,
+        "context_treatment_applied": context_treatment_applied,
         "skill_treatment_applied": not any(
             item in treatment_reason.split(";")
             for item in {
@@ -191,6 +276,12 @@ def collect_records(session_dir, review_labels=None):
             effective_metadata = dict(experiment_metadata)
             effective_metadata.update(metadata)
             status = _completion_status(record, effective_metadata)
+            answer_summary = (
+                metadata.get("answer_time_raw_signal_summary")
+                or record.get("raw_signal_summary")
+                or {}
+            )
+            answer_snapshot = metadata.get("answer_time_evidence_snapshot") or {}
             rows.append({
                 "session_id": session_id,
                 "turn_index": turn_index,
@@ -203,6 +294,47 @@ def collect_records(session_dir, review_labels=None):
                 "prompt_version": metadata.get("prompt_version", experiment_metadata.get("prompt_version")),
                 "rppg_backend_requested": metadata.get("rppg_backend_requested", experiment_metadata.get("rppg_backend")),
                 "rppg_backend_actual": metadata.get("rppg_backend_actual"),
+                "signal_quality": metadata.get(
+                    "signal_quality",
+                    (metadata.get("answer_time_evidence_snapshot") or {}).get("signal_quality"),
+                ),
+                "sensor_feed_mode": metadata.get("sensor_feed_mode", experiment_metadata.get("sensor_feed_mode")),
+                "evidence_source": metadata.get(
+                    "evidence_source",
+                    (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_source"),
+                ),
+                "evidence_fixture_id": metadata.get(
+                    "evidence_fixture_id",
+                    (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_fixture_id"),
+                ),
+                "replay_source_session_id": metadata.get("replay_source_session_id"),
+                "replay_source_record_index": metadata.get("replay_source_record_index"),
+                "replay_source_capture_timestamp": metadata.get("replay_source_capture_timestamp"),
+                "replay_source_backend": metadata.get("replay_source_backend"),
+                "replay_source_execution_provider": metadata.get("replay_source_execution_provider"),
+                "replay_source_evidence_age_seconds": metadata.get("replay_source_evidence_age_seconds"),
+                "evidence_timestamp_unix": (
+                    metadata.get("evidence_timestamp_unix")
+                    or (metadata.get("answer_time_evidence_snapshot") or {}).get("evidence_timestamp_unix")
+                ),
+                "roi_count": (
+                    metadata.get("roi_count")
+                    or (metadata.get("answer_time_evidence_snapshot") or {}).get("roi_count")
+                ),
+                "detected_user_task": metadata.get("detected_user_task"),
+                "wesad_stress_label": answer_snapshot.get(
+                    "stress_state", answer_summary.get("wesad_stress_label")
+                ),
+                "stress_estimate_available": answer_summary.get("stress_estimate_available"),
+                "stress_classifier_source": answer_summary.get("stress_classifier_source"),
+                "stress_classifier_confidence": answer_summary.get("stress_classifier_confidence"),
+                "stress_confidence_semantics": answer_summary.get("stress_confidence_semantics"),
+                "stress_classifier_raw_label": answer_summary.get("stress_classifier_raw_label"),
+                "arousal_score_5": answer_summary.get("arousal_score_5"),
+                "voice_valence_score_5": answer_summary.get("voice_valence_score_5"),
+                "voice_valence": answer_summary.get("voice_valence"),
+                "voice_valence_available": answer_summary.get("voice_valence_available"),
+                "affect_signal_pattern": answer_summary.get("affect_signal_pattern"),
                 "selected_skill": metadata.get("selected_skill"),
                 "selected_skill_source": metadata.get("selected_skill_source"),
                 "skill_compacted": _bool_or_none(metadata.get("skill_compacted")),
@@ -212,6 +344,11 @@ def collect_records(session_dir, review_labels=None):
                 "intent_skill_update_missed": _bool_or_none(metadata.get("intent_skill_update_missed")),
                 "detected_skill_after_response_started": metadata.get("detected_skill_after_response_started"),
                 "context_dispatch_committed": _bool_or_none(metadata.get("context_dispatch_committed")),
+                "context_dispatch_reasons": metadata.get("context_dispatch_reasons"),
+                "context_speech_start_sent": _bool_or_none(metadata.get("context_speech_start_sent")),
+                "context_speech_end_sent": _bool_or_none(metadata.get("context_speech_end_sent")),
+                "speech_end_context_suppressed": _bool_or_none(metadata.get("speech_end_context_suppressed")),
+                "speech_end_context_suppressed_reason": metadata.get("speech_end_context_suppressed_reason"),
                 "context_messages_sent": metadata.get("context_messages_sent"),
                 "context_payload_bytes": metadata.get("context_payload_bytes"),
                 "first_audio_ms": metadata.get("first_audio_after_local_vad_ms"),
@@ -228,6 +365,9 @@ def collect_records(session_dir, review_labels=None):
                 "context_dispatch_committed": status["context_dispatch_committed"],
                 "variant_configuration_matches_design": status["variant_configuration_matches_design"],
                 "skill_treatment_applied": status["skill_treatment_applied"],
+                "context_treatment_applied": status["context_treatment_applied"],
+                "sensor_condition_applied": status["sensor_condition_applied"],
+                "sensor_condition_exclusion_reason": status["sensor_condition_exclusion_reason"],
                 "skill_treatment_exclusion_reason": status["skill_treatment_exclusion_reason"],
                 "completion_exclusion_reason": status["completion_exclusion_reason"],
                 "experiment_exclusion_reason": status["experiment_exclusion_reason"],

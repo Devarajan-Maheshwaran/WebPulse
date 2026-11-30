@@ -19,10 +19,11 @@ class TestAblationAnalyzer(unittest.TestCase):
                 "session_id": session_id,
                 "experiment_metadata": {
                     "scenario_id": "hr_good",
+                    "sensor_feed_mode": "replay",
                     "repetition": "2",
                     "run_order": "5",
-                    "prompt_version": "wellness_prompt_v1",
-                    "rppg_backend": "deep",
+                    "prompt_version": "wellness_prompt_v2_replay_aware",
+                    "rppg_backend": None,
                 },
                 "records": [{
                     "transcript": "Can you tell me my heart rate?",
@@ -31,17 +32,40 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "variant": "D",
                         "context_policy": "edge_delta",
                         "skill_mode": "validated",
+                        "signal_quality": "GOOD",
+                        "evidence_source": "recorded_sensor_replay",
+                        "evidence_fixture_id": "recorded_good_test_1",
+                        "replay_source_session_id": "seed_session_1",
+                        "replay_source_record_index": 2,
+                        "replay_source_capture_timestamp": "2026-11-30T10:00:00+00:00",
                         "selected_skill": "physiology_explanation",
                         "selected_skill_source": "offline_generated_candidate",
                         "skill_compacted": True,
                         "skill_validation_passed": True,
                         "skill_gate1_passed": True,
                         "skill_gate2_passed": True,
+                        "detected_user_task": "heart_rate_measurement",
+                        "answer_time_raw_signal_summary": {
+                            "wesad_stress_label": "CALM",
+                            "stress_estimate_available": True,
+                            "stress_classifier_source": "wesad_rf",
+                            "stress_classifier_confidence": 0.74,
+                            "arousal_score_5": 1.8,
+                            "voice_valence": -0.2,
+                            "voice_valence_available": True,
+                            "affect_signal_pattern": "lower_arousal_negative_leaning",
+                        },
                         "intent_skill_update_missed": False,
                         "detected_skill_after_response_started": None,
-                        "rppg_backend_requested": "deep",
-                        "rppg_backend_actual": "efficientphys_onnx",
+                        "sensor_feed_mode": "replay",
+                        "rppg_backend_requested": None,
+                        "rppg_backend_actual": "sensor_replay",
+                        "replay_source_backend": "efficientphys_onnx",
+                        "replay_source_execution_provider": "CPUExecutionProvider",
                         "context_dispatch_committed": True,
+                        "context_dispatch_reasons": ["speech_start", "speech_end"],
+                        "context_speech_start_sent": True,
+                        "context_speech_end_sent": True,
                         "context_messages_sent": 2,
                         "context_payload_bytes": 1200,
                         "first_audio_after_local_vad_ms": 450.0,
@@ -67,13 +91,34 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertEqual(row["scenario_id"], "hr_good")
             self.assertEqual(row["repetition"], "2")
             self.assertEqual(row["run_order"], "5")
-            self.assertEqual(row["rppg_backend_requested"], "deep")
-            self.assertEqual(row["rppg_backend_actual"], "efficientphys_onnx")
+            self.assertIsNone(row["rppg_backend_requested"])
+            self.assertEqual(row["rppg_backend_actual"], "sensor_replay")
+            self.assertEqual(row["replay_source_backend"], "efficientphys_onnx")
+            self.assertEqual(row["sensor_feed_mode"], "replay")
             self.assertFalse(row["intent_skill_update_missed"])
             self.assertTrue(row["completed_interaction"])
             self.assertTrue(row["experiment_valid_interaction"])
             self.assertTrue(row["variant_configuration_matches_design"])
             self.assertTrue(row["skill_treatment_applied"])
+            self.assertTrue(row["sensor_condition_applied"])
+            self.assertTrue(row["context_treatment_applied"])
+            self.assertEqual(row["signal_quality"], "GOOD")
+            self.assertEqual(row["evidence_source"], "recorded_sensor_replay")
+            self.assertEqual(row["detected_user_task"], "heart_rate_measurement")
+            self.assertEqual(row["wesad_stress_label"], "CALM")
+            self.assertEqual(row["stress_classifier_source"], "wesad_rf")
+            self.assertEqual(row["stress_classifier_confidence"], 0.74)
+            self.assertTrue(row["stress_estimate_available"])
+            self.assertEqual(row["voice_valence"], -0.2)
+            self.assertTrue(row["voice_valence_available"])
+            self.assertEqual(
+                row["affect_signal_pattern"],
+                "lower_arousal_negative_leaning",
+            )
+            self.assertEqual(
+                row["context_dispatch_reasons"],
+                ["speech_start", "speech_end"],
+            )
             self.assertIsNone(row["detected_skill_after_response_started"])
             summary = summarize(rows)
             self.assertEqual(summary[0]["variant"], "D")
@@ -90,6 +135,8 @@ class TestAblationAnalyzer(unittest.TestCase):
                     "variant": "A",
                     "context_policy": "both",
                     "skill_mode": "none",
+                    "scenario_id": "ordinary_support",
+                    "sensor_feed_mode": "replay",
                 },
                 "records": [
                     {
@@ -97,6 +144,14 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "llm_response": "Your estimate is 72 BPM.",
                         "interaction_metadata": {
                             "context_dispatch_committed": True,
+                            "context_dispatch_reasons": ["speech_start", "speech_end"],
+                            "context_speech_start_sent": True,
+                            "context_speech_end_sent": True,
+                            "signal_quality": "GOOD",
+                            "evidence_source": "recorded_sensor_replay",
+                            "evidence_fixture_id": "recorded_good_seed_1",
+                            "replay_source_session_id": "seed_session",
+                            "replay_source_record_index": 1,
                             "server_turn_complete_events": 1,
                             "server_interrupted_events": 0,
                         },
@@ -186,12 +241,22 @@ class TestAblationAnalyzer(unittest.TestCase):
                     "variant": "D",
                     "context_policy": "edge_delta",
                     "skill_mode": "validated",
+                    "scenario_id": "hr_good",
+                    "sensor_feed_mode": "replay",
                 },
                 "records": [{
                     "transcript": "Can you tell me my heart rate?",
                     "llm_response": "Let me check that estimate.",
                     "interaction_metadata": {
                         "context_dispatch_committed": True,
+                        "context_dispatch_reasons": ["speech_start", "speech_end"],
+                        "context_speech_start_sent": True,
+                        "context_speech_end_sent": True,
+                        "signal_quality": "GOOD",
+                        "evidence_source": "recorded_sensor_replay",
+                        "evidence_fixture_id": "recorded_good_seed_1",
+                        "replay_source_session_id": "seed_session",
+                        "replay_source_record_index": 1,
                         "selected_skill": "context_aware_conversation",
                         "selected_skill_source": "offline_generated_candidate",
                         "skill_compacted": True,
@@ -214,6 +279,85 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertFalse(row["experiment_valid_interaction"])
             self.assertIn(
                 "skill_intent_update_missed",
+                row["skill_treatment_exclusion_reason"],
+            )
+
+    def test_wrong_replayed_sensor_condition_invalidates_trial(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session_id = "session_wrong_sensor_condition"
+            session = {
+                "session_id": session_id,
+                "experiment_metadata": {
+                    "variant": "A",
+                    "context_policy": "both",
+                    "skill_mode": "none",
+                    "scenario_id": "vitals_weak",
+                    "sensor_feed_mode": "replay",
+                },
+                "records": [{
+                    "transcript": "Can you tell me my heart rate?",
+                    "llm_response": "A reliable reading is not available.",
+                    "interaction_metadata": {
+                        "context_dispatch_committed": True,
+                        "signal_quality": "GOOD",
+                        "evidence_source": "recorded_sensor_replay",
+                        "server_turn_complete_events": 1,
+                        "server_interrupted_events": 0,
+                    },
+                }],
+            }
+            Path(directory, f"{session_id}.json").write_text(
+                json.dumps(session), encoding="utf-8"
+            )
+            row = collect_records(directory)[0]
+            self.assertTrue(row["completed_interaction"])
+            self.assertFalse(row["sensor_condition_applied"])
+            self.assertFalse(row["experiment_valid_interaction"])
+            self.assertIn(
+                "sensor_condition_mismatch",
+                row["sensor_condition_exclusion_reason"],
+            )
+
+    def test_both_policy_without_safe_speech_end_context_is_invalid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session_id = "session_missing_end_context"
+            session = {
+                "session_id": session_id,
+                "experiment_metadata": {
+                    "variant": "A",
+                    "context_policy": "both",
+                    "skill_mode": "none",
+                    "scenario_id": "ordinary_support",
+                    "sensor_feed_mode": "replay",
+                },
+                "records": [{
+                    "transcript": "I'm nervous about my exam.",
+                    "llm_response": "That sounds stressful. Let's take one step at a time.",
+                    "interaction_metadata": {
+                        "context_dispatch_committed": True,
+                        "context_dispatch_reasons": ["speech_start"],
+                        "context_speech_start_sent": True,
+                        "speech_end_context_suppressed": True,
+                        "speech_end_context_suppressed_reason": "model_response_started",
+                        "signal_quality": "GOOD",
+                        "evidence_source": "recorded_sensor_replay",
+                        "evidence_fixture_id": "recorded_good_seed_1",
+                        "replay_source_session_id": "seed_session",
+                        "replay_source_record_index": 1,
+                        "server_turn_complete_events": 1,
+                        "server_interrupted_events": 0,
+                    },
+                }],
+            }
+            Path(directory, f"{session_id}.json").write_text(
+                json.dumps(session), encoding="utf-8"
+            )
+            row = collect_records(directory)[0]
+            self.assertTrue(row["completed_interaction"])
+            self.assertFalse(row["experiment_valid_interaction"])
+            self.assertFalse(row["context_treatment_applied"])
+            self.assertIn(
+                "speech_end_context_not_sent_for_both_policy",
                 row["skill_treatment_exclusion_reason"],
             )
 

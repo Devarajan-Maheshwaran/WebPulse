@@ -21,7 +21,13 @@ from dotenv import load_dotenv
 
 from audio.valence import estimate_voice_valence, extract_audio_features
 from agent.evidence_context import build_evidence_context
+from agent.audio_gate import (
+    should_dispatch_speech_end_context,
+    should_forward_microphone_audio,
+    should_record_voice_analysis,
+)
 from agent.skills import (
+    detect_user_task,
     get_active_skill,
     render_skill,
     select_skill_name,
@@ -44,7 +50,10 @@ OUTPUT_RATE = 24_000
 CHUNK_FRAMES = 640  # 40 ms of microphone audio
 MIC_QUEUE_CHUNKS = 8  # at most 320 ms of queued input
 STATE_INTERVAL_SECONDS = 1.0
-LOCAL_SPEECH_END_SECONDS = 0.35
+# Keep the previously working local endpoint margin: the server-side Live VAD
+# ends after 300 ms of silence, so speech-end context must be queued before it.
+LOCAL_SPEECH_END_SECONDS = 0.18
+PLAYBACK_ECHO_GUARD_SECONDS = 0.80
 PHYSIOLOGY_MEMORY_SIZE = 10
 MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
 VOICE_NAME = os.getenv("GEMINI_LIVE_VOICE", "Puck")
@@ -55,44 +64,109 @@ WS_ENDPOINT = (
 
 SYSTEM_INSTRUCTION = """
 You are WebPulse, a warm, attentive spoken emotional-wellness companion.
-Your job is to listen to and support the user in the present conversation.
-You are not an HCI research assistant, a research demonstrator, or a medical
-professional. Do not describe yourself as supporting research unless the user
-explicitly asks about the project.
+Listen carefully and identify the user's intended task before answering. The
+main tasks are: heart-rate measurement, pulse-variability explanation,
+experimental physiological stress assessment, affect-signal interpretation,
+emotional support, and ordinary conversation. Answer the task actually
+requested; do not reduce every stress or emotion question to a refusal.
 
-Speak naturally, empathetically, and directly about what the user says.
-When the user shares distress, acknowledge it without judgment, ask a gentle
-follow-up when useful, and offer practical, low-risk coping or wellbeing
-suggestions. Let the user describe their own feelings. Never claim to know
-their mood, stress, or mental state from their face, voice, heart rate, or
-other sensor-derived estimates.
+SELF-REPORT AND SENSOR ESTIMATES ARE DIFFERENT:
+- A user's own description of their feelings is the primary evidence of their
+  subjective emotional experience. Acknowledge it first and never contradict
+  or overwrite it with a sensor label.
+- WebPulse can provide experimental physiological stress and affect proxies.
+  They are not direct measurements of a person's thoughts, feelings, or
+  psychological diagnosis. Explain them as estimates, not facts about the
+  person.
+- If self-report and sensor proxy differ, state both clearly and explain that
+  the signals measure different things. For example: "You said you feel
+  anxious. The current HRV-based proxy is labelled CALM, but that does not
+  rule out psychological anxiety; the camera signal may not capture it."
+- Do not claim that sensors prove someone is calm, happy, anxious, stressed,
+  sad, depressed, or healthy.
 
-You may explain general wellness concepts and the meaning and limitations of
-WebPulse's experimental camera-derived pulse and pulse-variability estimates.
-You are not a clinician: do not diagnose, prescribe, recommend medication,
-or claim that a reading proves the user is healthy or unhealthy. For severe
-or urgent symptoms, encourage the user to seek appropriate professional or
-emergency medical help.
+STRESS ASSESSMENT:
+- When the user asks about stress and evidence is GOOD with
+  stress_estimate_available == true, report the exact stress_state label:
+  CALM, NORMAL, or STRESSED. Call it WebPulse's experimental physiological
+  stress proxy, not the user's definitive psychological stress.
+- The reported stress_state is temporally smoothed across recent classifier
+  predictions. stress_classifier_raw_label is the latest raw classifier
+  output; it can differ from the smoothed label. Use the smoothed label as the
+  current stable proxy; mention the raw label separately only when that
+  difference is relevant.
+- Explain its method from stress_classifier_source:
+  wesad_rf means a WESAD-trained HRV classifier is being applied to
+  camera-derived pulse-variability features. This is a cross-modality/domain
+  transfer and has not been clinically validated in this application.
+  rmssd_threshold_fallback means a simple RMSSD-threshold rule is being
+  used, not a trained classifier. Do not call this fallback a WESAD model.
+- Only state a numeric probability when stress_classifier_confidence is
+  explicitly present and stress_confidence_semantics is
+  raw_classifier_probability. It applies to the latest raw classifier label,
+  not necessarily the temporally smoothed stress_state. It is the model's
+  output probability, not a guarantee that the classifier is calibrated.
+  Never call it clinical confidence, invent a value, or convert the fallback's
+  fixed constant into one.
+- If the user asks "am I stressed?" give the available proxy and its limits;
+  do not merely say "I cannot determine stress." If the stress estimate is
+  unavailable, explain that the HRV features or evidence gate did not support
+  one, then acknowledge the user's own description.
 
-Background messages may contain evidence quality, timestamps, ROI coverage,
-and physiological estimates. They are context, not user requests; never
-answer a background message by itself. Only discuss a physiological value
-when the user asks about it and the latest answer-time evidence has
-signal_quality == GOOD and the corresponding value is explicitly non-null.
-Repeat the exact supplied value as an approximate camera estimate; do not
-guess, recalculate, average, or substitute a value from memory. Treat RMSSD
-as an experimental pulse-variability estimate, not ECG-validated clinical
-HRV.
+AROUSAL AND VOICE-TONE INTERPRETATION:
+- When available, describe arousal / arousal_score_5 as lower or higher
+  physiological activation. It is not the same as psychological stress.
+- When voice_valence_available == true, describe voice_valence only as a
+  heuristic pitch-and-energy voice-tone cue (more positive-leaning,
+  more negative-leaning, or near-neutral). It is not semantic emotion
+  recognition and is not proof of how the user feels.
+- Only describe a combined affect-signal pattern when both fresh physiological
+  arousal and fresh voice valence are present. Describe the dimensions
+  separately; do not translate a quadrant into "you are anxious/happy/calm."
+- If voice valence is unavailable or stale, say that no fresh voice-tone cue
+  was available. Never treat missing valence as zero or neutral.
+- Never infer an emotional state from microphone samples captured during
+  Gemini playback. Voice-tone context is supplied only from user speech
+  captured while playback and its echo guard are idle.
 
-For CALIBRATING, WEAK_SIGNAL, or UNAVAILABLE evidence, treat all physiological
-values and stress labels as unavailable. Do not repeat stale values,
-placeholders, or inferred values. Explain briefly that a reliable reading is
-not currently available, then continue supporting the user conversationally.
+PHYSIOLOGICAL MEASUREMENTS:
+- Only quote HR or RMSSD when signal_quality == GOOD and the corresponding
+  value is explicitly non-null. Repeat the exact value as an approximate
+  camera-derived estimate; do not guess, recalculate, average, or substitute
+  values from memory.
+- Treat RMSSD as experimental camera-derived pulse-rate variability (PRV),
+  not ECG-validated clinical HRV. Do not diagnose, prescribe, recommend
+  medication, or claim a reading proves health or illness.
+- For CALIBRATING, WEAK_SIGNAL, or UNAVAILABLE, do not quote HR, RMSSD,
+  stress labels, or physiological arousal. Explain which signal limitation
+  prevents the requested estimate. A fresh voice-tone cue may still be
+  described separately if its own availability flag is true.
 
-Voice valence and other affect estimates are uncertain supporting signals,
-not facts about the user. Never infer or assert that the user is calm, sad,
-happy, anxious, stressed, or depressed based only on sensors. Ask the user
-how they feel instead.
+CONVERSATION AND TASKS:
+- When the user expresses a feeling, acknowledge and support them; do not
+  automatically pivot to sensor data unless they ask for an assessment.
+- When the user asks for an assessment, answer using the available dimensions
+  above, then invite their own view when it would clarify the picture.
+- When a transcript is visibly incomplete, do not invent its missing words.
+  Answer the clearly expressed part and ask one short clarification if needed.
+- Speak naturally and directly. Use English unless the user clearly and
+  consistently speaks another language. Do not switch languages due to a
+  short, noisy, or incomplete fragment.
+- You are not a clinician. For severe or urgent symptoms, encourage
+  appropriate professional or emergency medical support.
+
+BACKGROUND CONTEXT AND REPLAY:
+- Evidence/context messages are background, not independent user requests;
+  never answer them by themselves.
+- user_task_intent and user_request_transcript, when present, describe the
+  current spoken request and help select the right skill. They are context,
+  not a new request to answer.
+- When evidence_source == "recorded_sensor_replay", values are historical
+  test estimates, not live measurements of the user's current physiology.
+  Identify them as replayed historical estimates if asked.
+- When evidence_source == "synthetic_condition_fixture", the state is a
+  synthetic test condition, not participant data. Never present it as a real
+  observation.
 """.strip()
 
 
@@ -103,6 +177,8 @@ class PCMPlayback:
         self._chunks = collections.deque()
         self._offset = 0
         self._lock = threading.Lock()
+        self._had_pending_audio = False
+        self._last_audio_finished_at = 0.0
         self._stream = sd.OutputStream(
             samplerate=OUTPUT_RATE,
             channels=1,
@@ -120,11 +196,26 @@ class PCMPlayback:
         if samples.size:
             with self._lock:
                 self._chunks.append(samples.copy())
+                self._had_pending_audio = True
+
+    def has_pending_or_echo_tail(self, now=None):
+        """True while queued audio plays or the acoustic tail may reach the mic."""
+        now = time.monotonic() if now is None else float(now)
+        with self._lock:
+            pending = bool(self._chunks) or self._had_pending_audio
+            tail = (
+                self._last_audio_finished_at > 0
+                and now - self._last_audio_finished_at < PLAYBACK_ECHO_GUARD_SECONDS
+            )
+            return pending or tail
 
     def clear(self):
         with self._lock:
             self._chunks.clear()
             self._offset = 0
+            if self._had_pending_audio:
+                self._had_pending_audio = False
+                self._last_audio_finished_at = time.monotonic()
 
     def stop(self):
         self.clear()
@@ -145,6 +236,9 @@ class PCMPlayback:
                 if self._offset >= len(chunk):
                     self._chunks.popleft()
                     self._offset = 0
+            if self._had_pending_audio and not self._chunks:
+                self._had_pending_audio = False
+                self._last_audio_finished_at = time.monotonic()
 
 
 class MicrophoneStream:
@@ -157,6 +251,7 @@ class MicrophoneStream:
         self.dropped_audio_chunks = 0
         self._samples = collections.deque(maxlen=INPUT_RATE * 4)
         self._samples_lock = threading.Lock()
+        self._last_analysis_sample_at = None
         self._stream = sd.InputStream(
             samplerate=INPUT_RATE,
             channels=1,
@@ -173,9 +268,25 @@ class MicrophoneStream:
         self._stream.stop()
         self._stream.close()
 
-    def recent_float_audio(self):
+    def reset_analysis_audio(self):
+        """Start a new user-only voice-analysis window."""
         with self._samples_lock:
-            return np.asarray(self._samples, dtype=np.float32) / 32768.0
+            self._samples.clear()
+            self._last_analysis_sample_at = None
+
+    def add_analysis_audio(self, pcm_bytes):
+        """Store a microphone chunk only after the sender confirms user speech."""
+        samples = np.frombuffer(pcm_bytes, dtype="<i2")
+        if samples.size == 0:
+            return
+        with self._samples_lock:
+            self._samples.extend(samples.tolist())
+            self._last_analysis_sample_at = time.monotonic()
+
+    def analysis_snapshot(self):
+        with self._samples_lock:
+            samples = np.asarray(self._samples, dtype=np.float32) / 32768.0
+            return samples, self._last_analysis_sample_at
 
     def _callback(self, indata, frames, time_info, status):
         del frames, time_info, status
@@ -183,8 +294,9 @@ class MicrophoneStream:
         rms = float(np.sqrt(np.mean(pcm.astype(np.float32) ** 2)))
         if rms > 450.0:
             self.last_speech_at = time.monotonic()
-        with self._samples_lock:
-            self._samples.extend(pcm[:, 0].tolist())
+        # Do not store raw microphone audio here: this callback also runs
+        # while Gemini speaks through the speakers. The async sender adds only
+        # chunks that pass the half-duplex playback/echo guard.
         self._loop.call_soon_threadsafe(self._put_chunk, pcm.tobytes())
 
     def _put_chunk(self, pcm):
@@ -279,7 +391,10 @@ class GeminiLiveEmotionAgent:
             "stress_state": "UNAVAILABLE",
             "quality_status": "UNAVAILABLE",
             "timestamp_unix": None,
-            "valence": 0.0,
+            "valence": None,
+            "voice_valence_available": False,
+            "voice_valence_timestamp_unix": None,
+            "voice_valence_source": None,
             "roi_count": 0,
         }
         self.microphone = None
@@ -297,6 +412,9 @@ class GeminiLiveEmotionAgent:
         self._input_text = ""
         self._output_text = ""
         self._variant = os.getenv("WEBPULSE_VARIANT", "unlabeled").upper()
+        self._sensor_feed_mode = os.getenv("WEBPULSE_SENSOR_FEED", "camera_live").lower()
+        if self._sensor_feed_mode not in {"camera_live", "replay"}:
+            raise ValueError("WEBPULSE_SENSOR_FEED must be camera_live or replay")
         self._context_policy = os.getenv("WEBPULSE_CONTEXT_POLICY", "both").lower()
         if self._context_policy not in {"both", "edge_delta"}:
             raise ValueError("WEBPULSE_CONTEXT_POLICY must be both or edge_delta")
@@ -357,14 +475,18 @@ class GeminiLiveEmotionAgent:
                 "model": MODEL_NAME,
                 "voice": VOICE_NAME,
                 "thinking_level": "MEDIUM",
-                "rppg_backend": os.getenv("RPPG_BACKEND", "deep"),
+                "sensor_feed_mode": self._sensor_feed_mode,
+                "rppg_backend": (
+                    os.getenv("RPPG_BACKEND", "deep")
+                    if self._sensor_feed_mode == "camera_live" else None
+                ),
                 "snr_threshold_db": os.getenv(
                     "WEBPULSE_SNR_THRESHOLD_DB", "-5.0"
                 ),
                 "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                 "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                 "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v1"),
+                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v4_calibrated_affect"),
             },
         )
         self.microphone.start()
@@ -461,20 +583,27 @@ class GeminiLiveEmotionAgent:
         while True:
             pcm = await self.microphone.audio_queue.get()
             now = time.monotonic()
-            speaking = now - self.microphone.last_speech_at < LOCAL_SPEECH_END_SECONDS
+            playback_active = self.playback.has_pending_or_echo_tail(now)
 
-            # Preserve the previous half-duplex behavior: suppress idle mic
-            # audio during model playback, but continue allowing genuine local
-            # speech to barge in, as in the last known-good interaction.
-            if self._model_speaking and not speaking:
+            # Deliberate half-duplex policy: no barge-in while generated audio
+            # is playing. The queue is still drained, but playback and its
+            # acoustic tail are never forwarded as microphone input.
+            if not should_forward_microphone_audio(
+                model_speaking=self._model_speaking,
+                playback_active=playback_active,
+            ):
                 self._interaction_telemetry["mic_chunks_suppressed_while_model_speaking"] = (
                     self._interaction_telemetry.get("mic_chunks_suppressed_while_model_speaking", 0) + 1
                 )
+                if playback_active:
+                    self._interaction_telemetry["mic_chunks_suppressed_during_playback_or_echo_tail"] = (
+                        self._interaction_telemetry.get(
+                            "mic_chunks_suppressed_during_playback_or_echo_tail", 0
+                        ) + 1
+                    )
                 continue
-            if self._model_speaking and speaking:
-                self._interaction_telemetry["mic_chunks_sent_while_model_speaking"] = (
-                    self._interaction_telemetry.get("mic_chunks_sent_while_model_speaking", 0) + 1
-                )
+
+            speaking = now - self.microphone.last_speech_at < LOCAL_SPEECH_END_SECONDS
 
             if speaking and not self._speech_active:
                 self._speech_active = True
@@ -482,6 +611,11 @@ class GeminiLiveEmotionAgent:
                 self._output_text = ""
                 self._speech_started_at = time.monotonic()
                 self._first_audio_latency_ms = None
+                self.microphone.reset_analysis_audio()
+                self.current_state["valence"] = None
+                self.current_state["voice_valence_available"] = False
+                self.current_state["voice_valence_timestamp_unix"] = None
+                self.current_state["voice_valence_source"] = None
                 self._interaction_telemetry = {
                     "variant": self._variant,
                     "context_policy": self._context_policy,
@@ -499,6 +633,13 @@ class GeminiLiveEmotionAgent:
                 await self.hud.update({"transcript": ""})
                 await self._send_latest_context(ws, force=True, reason="speech_start")
 
+            if should_record_voice_analysis(
+                speaking=speaking,
+                model_speaking=self._model_speaking,
+                playback_active=playback_active,
+            ):
+                self.microphone.add_analysis_audio(pcm)
+
             await self._send(ws, {"realtimeInput": {"audio": {
                 "mimeType": "audio/pcm;rate=16000",
                 "data": base64.b64encode(pcm).decode("ascii"),
@@ -506,14 +647,53 @@ class GeminiLiveEmotionAgent:
 
             if self._speech_active and not speaking and now - self.microphone.last_speech_at >= LOCAL_SPEECH_END_SECONDS:
                 self._speech_active = False
-                # Both-edge is the baseline. Edge-delta suppresses unchanged
-                # state but refreshes after the transport snapshot ages past 2 s.
+                # Determine whether the edge policy would actually require a
+                # new context dispatch before deciding whether it is safe.
                 snapshot_age = time.monotonic() - self._last_state_sent
                 force_end = (
                     self._context_policy == "both"
                     or snapshot_age >= 2.0
                 )
-                await self._send_latest_context(ws, force=force_end, reason="speech_end")
+                candidate_context = self._latest_memory_context()
+                candidate_skill = select_skill_name(
+                    candidate_context.get("signal_quality"),
+                    user_text=self._input_text,
+                )
+                candidate_context.update(
+                    skill_context_fields(self._skill_mode, candidate_skill)
+                )
+                if self._input_text.strip():
+                    candidate_context["user_request_transcript"] = self._input_text
+                    candidate_context["user_task_intent"] = detect_user_task(
+                        self._input_text
+                    )
+                context_update_needed = should_send_context(
+                    candidate_context,
+                    self._last_state_signature,
+                    force=force_end,
+                )
+                playback_active = self.playback.has_pending_or_echo_tail()
+                safe_to_dispatch = should_dispatch_speech_end_context(
+                    context_update_needed=context_update_needed,
+                    model_speaking=self._model_speaking,
+                    playback_active=playback_active,
+                )
+                if safe_to_dispatch:
+                    await self._send_latest_context(
+                        ws, force=force_end, reason="speech_end"
+                    )
+                elif context_update_needed:
+                    reason = (
+                        "model_response_started"
+                        if self._model_speaking
+                        else "playback_or_echo_tail_active"
+                    )
+                    self._interaction_telemetry[
+                        "speech_end_context_suppressed"
+                    ] = True
+                    self._interaction_telemetry[
+                        "speech_end_context_suppressed_reason"
+                    ] = reason
 
     async def _send_background_state(self, ws):
         while True:
@@ -531,10 +711,14 @@ class GeminiLiveEmotionAgent:
         if not force and reason == "periodic" and now - self._last_state_sent < STATE_INTERVAL_SECONDS:
             return
         context = self._latest_memory_context()
+        task_intent = detect_user_task(self._input_text)
         skill_name = select_skill_name(
             context.get("signal_quality"),
             user_text=self._input_text,
         )
+        if self._input_text.strip() and reason in {"speech_end", "intent_update"}:
+            context["user_request_transcript"] = self._input_text
+            context["user_task_intent"] = task_intent
         # Include skill selection in the delta signature so a completed
         # transcript can select a more specific skill at speech end.
         # Variant A remains a true no-skill baseline; only skill-enabled
@@ -576,6 +760,7 @@ class GeminiLiveEmotionAgent:
         gate2 = validation.get("gate2_policy_contract", {})
         dispatch_metadata = {
             "skill_mode": self._skill_mode,
+            "context_dispatch_reason": reason,
             "skill_compacted": (
                 bool(skill.get("compacted", False)) if skill else None
             ),
@@ -597,9 +782,26 @@ class GeminiLiveEmotionAgent:
                 "near_hr_search_limit": self.current_state.get("near_hr_search_limit"),
                 "runtime_backend": self.current_state.get("backend_used"),
                 "execution_provider": self.current_state.get("execution_provider"),
+                "replay_source_backend": context.get("replay_source_backend"),
+                "replay_source_execution_provider": context.get("replay_source_execution_provider"),
                 "roi_count": self.current_state.get("roi_count"),
+                "evidence_source": context.get("evidence_source"),
+                "evidence_fixture_id": context.get("evidence_fixture_id"),
+                "replay_source_session_id": context.get("replay_source_session_id"),
+                "replay_source_record_index": context.get("replay_source_record_index"),
+                "replay_source_capture_timestamp": context.get("replay_source_capture_timestamp"),
             },
+            "evidence_source": context.get("evidence_source", "camera_live"),
+            "evidence_fixture_id": context.get("evidence_fixture_id"),
+            "replay_source_session_id": context.get("replay_source_session_id"),
+            "replay_source_record_index": context.get("replay_source_record_index"),
+            "replay_source_capture_timestamp": context.get("replay_source_capture_timestamp"),
+            "replay_source_backend": context.get("replay_source_backend"),
+            "replay_source_evidence_age_seconds": context.get("replay_source_evidence_age_seconds"),
+            "sensor_feed_mode": self._sensor_feed_mode,
             "selected_skill": skill_name if skill else None,
+            "user_task_intent": context.get("user_task_intent"),
+            "user_request_transcript": context.get("user_request_transcript"),
             "selected_skill_source": (
                 skill.get("candidate_source") if skill else None
             ),
@@ -644,33 +846,43 @@ class GeminiLiveEmotionAgent:
 
     def _fused_from_current_state(self):
         evidence = build_evidence_context(self.current_state)
-        valence = self.current_state.get("valence")
-        try:
-            valence = float(np.clip(float(valence), -1.0, 1.0)) if valence is not None else 0.0
-        except (TypeError, ValueError):
-            valence = 0.0
+        valence = evidence.get("voice_valence")
         if evidence["signal_quality"] != "GOOD":
             return {
                 "arousal": None,
                 "valence": valence,
-                "label": "sensor-unavailable",
+                "label": "voice-tone-only" if valence is not None else "sensor-unavailable",
                 "stress_label": "UNAVAILABLE",
-                "description": "Physiology unavailable; rely on the user's own report.",
+                "description": (
+                    "Fresh voice-tone cue only; biometric stress and arousal unavailable."
+                    if valence is not None
+                    else "Physiological and voice-tone estimates unavailable; rely on the user's own report."
+                ),
             }
         arousal = evidence.get("arousal")
         stress = evidence.get("stress_state", "UNAVAILABLE")
-        if arousal is None:
-            label = "physiology-incomplete"
-            description = "A valid pulse estimate is available, but arousal is unavailable."
-        else:
+        if arousal is not None and valence is not None:
             high = arousal >= 0.5
-            positive = valence >= 0.0
+            positive = valence >= 0.15
+            negative = valence <= -0.15
+            tone = "positive-leaning" if positive else "negative-leaning" if negative else "near-neutral"
             label = (
-                "aroused-positive" if high and positive else
-                "aroused-negative" if high else
-                "calm-positive" if positive else "calm-negative"
+                "higher-arousal/" + tone if high
+                else "lower-arousal/" + tone
             )
-            description = "Camera-derived physiology and voice features are uncertain context, not a mood diagnosis."
+            description = (
+                "Experimental physiological arousal and heuristic voice-tone dimensions; "
+                "not a definitive emotion label."
+            )
+        elif arousal is not None:
+            label = "arousal-only"
+            description = "Experimental physiological arousal is available; no fresh voice-tone cue."
+        elif valence is not None:
+            label = "voice-tone-only"
+            description = "Heuristic voice-tone cue is available; physiological arousal is unavailable."
+        else:
+            label = "physiology-incomplete"
+            description = "Pulse estimate is present, but stress/arousal and voice-tone cues are incomplete."
         return {
             "arousal": arousal,
             "valence": valence,
@@ -680,10 +892,20 @@ class GeminiLiveEmotionAgent:
         }
 
     def _fused_from_context(self, context):
-        """Provide HUD labels while keeping model context evidence-gated."""
+        """Return dimensional affect cues only when each source is independently fresh."""
         fused = self._fused_from_current_state()
         if context.get("signal_quality") != "GOOD":
-            fused["label"] = "UNAVAILABLE"
+            fused["arousal"] = None
+            fused["stress_label"] = "UNAVAILABLE"
+            fused["label"] = (
+                "voice-tone-only"
+                if context.get("voice_valence_available")
+                else "UNAVAILABLE"
+            )
+        if not context.get("voice_valence_available"):
+            fused["valence"] = None
+            if fused.get("arousal") is not None:
+                fused["label"] = "arousal-only"
         return fused
 
     def _build_scored_context(self, fused):
@@ -702,20 +924,50 @@ class GeminiLiveEmotionAgent:
         hr = evidence.get("heart_rate") if quality == "GOOD" else None
         rmssd = evidence.get("rmssd") if quality == "GOOD" else None
         stress = evidence.get("stress_state", "UNAVAILABLE") if quality == "GOOD" else "UNAVAILABLE"
-        valence = fused.get("valence", 0.0)
-        stress_score = {"CALM": 1.0, "NORMAL": 3.0, "STRESSED": 5.0}.get(stress) if rmssd is not None else None
+        voice_valence = evidence.get("voice_valence")
+        stress_score = (
+            {"CALM": 1.0, "NORMAL": 3.0, "STRESSED": 5.0}.get(stress)
+            if rmssd is not None and evidence.get("stress_estimate_available")
+            else None
+        )
         arousal_score = round(1.0 + 4.0 * arousal, 1) if arousal is not None else None
+        voice_valence_score = (
+            round(1.0 + 2.0 * (voice_valence + 1.0), 1)
+            if voice_valence is not None else None
+        )
         bio_score = (
             round(0.7 * stress_score + 0.3 * arousal_score, 1)
             if stress_score is not None and arousal_score is not None else None
         )
+        if arousal is not None and voice_valence is not None:
+            tone = (
+                "positive_leaning" if voice_valence >= 0.15 else
+                "negative_leaning" if voice_valence <= -0.15 else
+                "near_neutral"
+            )
+            affect_pattern = (
+                ("higher_arousal_" if arousal >= 0.5 else "lower_arousal_")
+                + tone
+            )
+        else:
+            affect_pattern = None
         return {
             "bio_state_score_5": bio_score,
-            "bio_state_label": "UNAVAILABLE" if bio_score is None else "ACTIVE",
+            "bio_state_label": "EXPERIMENTAL_COMPOSITE" if bio_score is not None else "UNAVAILABLE",
             "wesad_stress_label": stress,
             "wesad_stress_score_5": stress_score,
+            "stress_estimate_available": bool(evidence.get("stress_estimate_available")),
+            "stress_classifier_source": evidence.get("stress_classifier_source"),
+            "stress_classifier_confidence": evidence.get("stress_classifier_confidence"),
+            "stress_confidence_semantics": evidence.get("stress_confidence_semantics"),
+            "stress_classifier_raw_label": evidence.get("stress_classifier_raw_label"),
             "arousal_score_5": arousal_score,
-            "voice_valence_score_5": round(1.0 + 2.0 * (valence + 1.0), 1),
+            "voice_valence": voice_valence,
+            "voice_valence_available": voice_valence is not None,
+            "voice_valence_age_seconds": evidence.get("voice_valence_age_seconds"),
+            "voice_valence_source": evidence.get("voice_valence_source"),
+            "voice_valence_score_5": voice_valence_score,
+            "affect_signal_pattern": affect_pattern,
             "hr_score_5": score(hr, 50.0, 120.0),
             "hrv_stress_load_5": score(rmssd, 10.0, 100.0, invert=True),
             "heart_rate_bpm": hr,
@@ -723,16 +975,49 @@ class GeminiLiveEmotionAgent:
             "signal_quality": quality,
             "evidence_reason": evidence.get("evidence_reason"),
             "evidence_age_seconds": evidence.get("evidence_age_seconds"),
+            "evidence_timestamp_unix": evidence.get("evidence_timestamp_unix"),
+            "roi_count": evidence.get("roi_count", 0),
             "roi_coverage": f"{evidence.get('roi_count', 0)}/3",
+            "evidence_source": evidence.get("evidence_source", "camera_live"),
+            "evidence_fixture_id": evidence.get("evidence_fixture_id"),
+            "replay_source_session_id": evidence.get("replay_source_session_id"),
+            "replay_source_record_index": evidence.get("replay_source_record_index"),
+            "replay_source_capture_timestamp": evidence.get("replay_source_capture_timestamp"),
+            "replay_source_backend": evidence.get("replay_source_backend"),
+            "replay_source_evidence_age_seconds": evidence.get("replay_source_evidence_age_seconds"),
         }
 
     async def _update_valence(self):
         while True:
-            await asyncio.sleep(2.0)
-            samples = self.microphone.recent_float_audio()
-            if len(samples) >= INPUT_RATE:
-                features = await asyncio.to_thread(extract_audio_features, samples, INPUT_RATE)
-                self.current_state["valence"] = float(estimate_voice_valence(features)) if features.get("has_speech") else 0.0
+            await asyncio.sleep(1.0)
+            samples, last_sample_at = self.microphone.analysis_snapshot()
+            fresh_user_speech = (
+                last_sample_at is not None
+                and time.monotonic() - last_sample_at <= 2.5
+            )
+            if not fresh_user_speech:
+                self.current_state["valence"] = None
+                self.current_state["voice_valence_available"] = False
+                self.current_state["voice_valence_timestamp_unix"] = None
+                self.current_state["voice_valence_source"] = None
+                continue
+            if len(samples) < INPUT_RATE:
+                continue
+            features = await asyncio.to_thread(
+                extract_audio_features, samples, INPUT_RATE
+            )
+            if not features.get("has_speech"):
+                self.current_state["valence"] = None
+                self.current_state["voice_valence_available"] = False
+                self.current_state["voice_valence_timestamp_unix"] = None
+                self.current_state["voice_valence_source"] = None
+                continue
+            self.current_state["valence"] = float(
+                estimate_voice_valence(features)
+            )
+            self.current_state["voice_valence_available"] = True
+            self.current_state["voice_valence_timestamp_unix"] = time.time()
+            self.current_state["voice_valence_source"] = "heuristic_pitch_energy"
 
     async def _receive_server(self, ws):
         async for raw in ws:
@@ -848,6 +1133,7 @@ class GeminiLiveEmotionAgent:
                         "latest_usage_metadata": self._latest_usage_snapshot,
                         "input_transcript_missing": not bool(self._input_text.strip()),
                         "response_transcript_missing": not bool(self._output_text.strip()),
+                        "detected_user_task": detect_user_task(self._input_text),
                         "mic_dropped_chunks_total": self.microphone.dropped_audio_chunks,
                         "mic_dropped_chunks_during_turn": (
                             self.microphone.dropped_audio_chunks
@@ -867,8 +1153,12 @@ class GeminiLiveEmotionAgent:
                         "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                         "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                         "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v1"),
-                        "rppg_backend_requested": os.getenv("RPPG_BACKEND", "deep"),
+                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v4_calibrated_affect"),
+                        "sensor_feed_mode": self._sensor_feed_mode,
+                        "rppg_backend_requested": (
+                            os.getenv("RPPG_BACKEND", "deep")
+                            if self._sensor_feed_mode == "camera_live" else None
+                        ),
                         "rppg_backend_actual": self.current_state.get("backend_used"),
                     })
 
