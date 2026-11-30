@@ -112,7 +112,7 @@ def build_evidence_context(state, *, now_unix=None, max_age_seconds=3.0):
         "stress_classifier_raw_label": stress_raw_label,
         "stress_estimate_available": stress != "UNAVAILABLE",
         "stress_confidence_semantics": (
-            "model_probability" if raw_confidence is not None else None
+            "raw_classifier_probability" if raw_confidence is not None else None
         ),
         "voice_valence": voice_valence,
         "voice_valence_available": voice_valence is not None,
