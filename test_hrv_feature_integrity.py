@@ -1,7 +1,13 @@
 import unittest
 import numpy as np
 
-from rppg.hrv import compute_sdnn, estimate_heart_rate_fft
+from rppg.hrv import (
+    ArousalSmoother,
+    HRSmoother,
+    compute_rmssd,
+    compute_sdnn,
+    estimate_heart_rate_fft,
+)
 from fusion.wesad_classifier import WESADHRVClassifier
 
 
@@ -14,6 +20,28 @@ class TestHrFeatureIntegrity(unittest.TestCase):
 
     def test_sdnn_requires_multiple_valid_intervals(self):
         self.assertIsNone(compute_sdnn(np.array([0, 30]), fps=30.0))
+
+    def test_rmssd_does_not_bridge_an_invalid_interval(self):
+        # 800, 1600 (artifact), 800, 900 ms.
+        peaks = np.array([0, 24, 72, 96, 123], dtype=int)
+        self.assertAlmostEqual(compute_rmssd(peaks, fps=30.0), 100.0)
+
+    def test_rmssd_returns_none_when_no_adjacent_valid_intervals_exist(self):
+        # 800, 1600, 800 ms: no pair of adjacent valid intervals.
+        peaks = np.array([0, 24, 72, 96], dtype=int)
+        self.assertIsNone(compute_rmssd(peaks, fps=30.0))
+
+    def test_hr_and_arousal_smoothers_can_reset_between_segments(self):
+        hr = HRSmoother()
+        hr.update(80.0)
+        hr.reset()
+        self.assertIsNone(hr.last_smoothed)
+        self.assertEqual(hr.history, [])
+
+        arousal = ArousalSmoother()
+        arousal.update(0.9)
+        arousal.reset()
+        self.assertEqual(arousal.last_arousal, 0.50)
 
     def test_default_fft_search_stops_at_120_bpm_but_can_be_widened(self):
         fps = 30.0
