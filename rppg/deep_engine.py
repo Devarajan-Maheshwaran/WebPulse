@@ -216,17 +216,6 @@ class DeepRPPGEngine:
                     gate_reason="roi_inference_incomplete",
                 )
 
-        if len(usable) < len(self.REQUIRED_ROIS):
-            self.bvp_buffer.clear()
-            for roi_buffer in self.roi_bvp_buffers.values():
-                roi_buffer.clear()
-            self._last_signal_update = None
-            return self._result(
-                "WEAK_SIGNAL", quality_meta, confidence_low=True,
-                stress="UNAVAILABLE", roi_names=list(usable),
-                gate_reason="partial_roi_coverage",
-            )
-
         signal = np.asarray(self.bvp_buffer, dtype=np.float64)
         required_samples = int(self.fps * 4)
         if len(signal) < required_samples:
