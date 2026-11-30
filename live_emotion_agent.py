@@ -24,6 +24,7 @@ from agent.evidence_context import build_evidence_context
 from agent.audio_gate import (
     should_dispatch_speech_end_context,
     should_forward_microphone_audio,
+    should_record_voice_analysis,
 )
 from agent.skills import (
     detect_user_task,
@@ -623,7 +624,11 @@ class GeminiLiveEmotionAgent:
                 await self.hud.update({"transcript": ""})
                 await self._send_latest_context(ws, force=True, reason="speech_start")
 
-            if speaking:
+            if should_record_voice_analysis(
+                speaking=speaking,
+                model_speaking=self._model_speaking,
+                playback_active=playback_active,
+            ):
                 self.microphone.add_analysis_audio(pcm)
 
             await self._send(ws, {"realtimeInput": {"audio": {
