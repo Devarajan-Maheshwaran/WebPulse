@@ -531,7 +531,12 @@ class GeminiLiveEmotionAgent:
         )
         # Include skill selection in the delta signature so a completed
         # transcript can select a more specific skill at speech end.
-        context["selected_skill"] = skill_name
+        if self._skill_mode == "none":
+            # Variant A is a true no-skill baseline: do not leak a routing label
+            # into the model-facing context when no procedural skill is active.
+            context.pop("selected_skill", None)
+        else:
+            context["selected_skill"] = skill_name
 
         # Freeze the evidence and telemetry associated with this candidate
         # context, but commit it only after the WebSocket send succeeds.
@@ -773,28 +778,31 @@ class GeminiLiveEmotionAgent:
                 self._input_text = self._merge_text(self._input_text, input_text)
                 await self.hud.update({"transcript": self._input_text})
 
-                current_context = self._latest_memory_context()
-                desired_skill = select_skill_name(
-                    current_context.get("signal_quality"),
-                    user_text=self._input_text,
-                )
-                selected_skill = self._interaction_telemetry.get("selected_skill")
-                if desired_skill != selected_skill:
-                    if not self._model_speaking and not self._output_text:
-                        # Input transcription arrives asynchronously. Refresh
-                        # the skill after intent becomes visible, even when
-                        # edge_delta would otherwise suppress an unchanged
-                        # sensor snapshot.
-                        await self._send_latest_context(
-                            ws, force=True, reason="intent_update"
-                        )
-                    else:
-                        self._interaction_telemetry[
-                            "intent_skill_update_missed"
-                        ] = True
-                        self._interaction_telemetry[
-                            "detected_skill_after_response_started"
-                        ] = desired_skill
+                # A is intentionally a no-skill baseline, so late skill routing
+                # is not applicable and must not be logged as a routing failure.
+                if self._skill_mode != "none":
+                    current_context = self._latest_memory_context()
+                    desired_skill = select_skill_name(
+                        current_context.get("signal_quality"),
+                        user_text=self._input_text,
+                    )
+                    selected_skill = self._interaction_telemetry.get("selected_skill")
+                    if desired_skill != selected_skill:
+                        if not self._model_speaking and not self._output_text:
+                            # Input transcription arrives asynchronously. Refresh
+                            # the skill after intent becomes visible, even when
+                            # edge_delta would otherwise suppress an unchanged
+                            # sensor snapshot.
+                            await self._send_latest_context(
+                                ws, force=True, reason="intent_update"
+                            )
+                        else:
+                            self._interaction_telemetry[
+                                "intent_skill_update_missed"
+                            ] = True
+                            self._interaction_telemetry[
+                                "detected_skill_after_response_started"
+                            ] = desired_skill
 
             if output_text:
                 self._output_text = self._merge_text(self._output_text, output_text)
