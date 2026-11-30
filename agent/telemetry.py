@@ -48,3 +48,45 @@ def usage_snapshot_delta(current, previous=None):
         else:
             result[field] = now - before
     return result
+
+def context_dispatch_signature(context):
+    """Build a stable semantic signature, excluding continuously changing age."""
+    context = dict(context or {})
+    return tuple(sorted(
+        (key, value) for key, value in context.items()
+        if key != "evidence_age_seconds"
+    ))
+
+
+def should_send_context(context, previous_signature=None, force=False):
+    """Return whether context differs from the last successfully sent snapshot."""
+    return bool(force) or context_dispatch_signature(context) != previous_signature
+
+
+async def send_context_and_record(
+    send_callable,
+    websocket,
+    payload,
+    telemetry,
+    *,
+    payload_bytes,
+    dispatch_metadata,
+):
+    """Send context first; commit 'sent' telemetry only after send succeeds.
+
+    A failed WebSocket send must not advance counters or replace the evidence
+    snapshot that was actually delivered to the model.
+    """
+    await send_callable(websocket, payload)
+
+    telemetry["context_messages_sent"] = (
+        telemetry.get("context_messages_sent", 0) + 1
+    )
+    telemetry["context_payload_bytes"] = (
+        telemetry.get("context_payload_bytes", 0) + int(payload_bytes)
+    )
+    telemetry["context_payload_bytes_scope"] = (
+        "serialized_clientContent_json_utf8_excluding_wire_overhead"
+    )
+    telemetry.update(dict(dispatch_metadata or {}))
+
