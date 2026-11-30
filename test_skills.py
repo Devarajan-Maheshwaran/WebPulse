@@ -60,6 +60,38 @@ class TestSkillGates(unittest.TestCase):
         self.assertEqual(select_skill_name("GOOD", True), "physiology_explanation")
         self.assertEqual(select_skill_name("GOOD", False), "context_aware_conversation")
 
+    def test_vital_intent_is_detected_from_spoken_transcript(self):
+        self.assertEqual(
+            select_skill_name(
+                "GOOD",
+                user_text="Can you say what my heart rate is?",
+            ),
+            "physiology_explanation",
+        )
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="What is my pulse?"),
+            "physiology_explanation",
+        )
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="Tell me my RMSSD"),
+            "physiology_explanation",
+        )
+
+    def test_emotional_support_request_is_not_misrouted_to_vitals(self):
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="I feel anxious about exams"),
+            "context_aware_conversation",
+        )
+
+    def test_non_good_signal_keeps_safety_skill_for_vital_request(self):
+        self.assertEqual(
+            select_skill_name(
+                "WEAK_SIGNAL",
+                user_text="Can you say what my heart rate is?",
+            ),
+            "weak_signal_response",
+        )
+
     def test_compaction_reduces_optional_prompt_content(self):
         skill = get_active_skill("weak_signal_response", mode="developer")
         self.assertIn("OPTIONAL REFERENCES", render_skill(skill))
