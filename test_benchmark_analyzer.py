@@ -52,6 +52,9 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "replay_source_backend": "efficientphys_onnx",
                         "replay_source_execution_provider": "CPUExecutionProvider",
                         "context_dispatch_committed": True,
+                        "context_dispatch_reasons": ["speech_start", "speech_end"],
+                        "context_speech_start_sent": True,
+                        "context_speech_end_sent": True,
                         "context_messages_sent": 2,
                         "context_payload_bytes": 1200,
                         "first_audio_after_local_vad_ms": 450.0,
@@ -87,8 +90,13 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertTrue(row["variant_configuration_matches_design"])
             self.assertTrue(row["skill_treatment_applied"])
             self.assertTrue(row["sensor_condition_applied"])
+            self.assertTrue(row["context_treatment_applied"])
             self.assertEqual(row["signal_quality"], "GOOD")
             self.assertEqual(row["evidence_source"], "recorded_sensor_replay")
+            self.assertEqual(
+                row["context_dispatch_reasons"],
+                ["speech_start", "speech_end"],
+            )
             self.assertIsNone(row["detected_skill_after_response_started"])
             summary = summarize(rows)
             self.assertEqual(summary[0]["variant"], "D")
@@ -114,6 +122,9 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "llm_response": "Your estimate is 72 BPM.",
                         "interaction_metadata": {
                             "context_dispatch_committed": True,
+                            "context_dispatch_reasons": ["speech_start", "speech_end"],
+                            "context_speech_start_sent": True,
+                            "context_speech_end_sent": True,
                             "signal_quality": "GOOD",
                             "evidence_source": "recorded_sensor_replay",
                             "evidence_fixture_id": "recorded_good_seed_1",
@@ -216,6 +227,9 @@ class TestAblationAnalyzer(unittest.TestCase):
                     "llm_response": "Let me check that estimate.",
                     "interaction_metadata": {
                         "context_dispatch_committed": True,
+                        "context_dispatch_reasons": ["speech_start", "speech_end"],
+                        "context_speech_start_sent": True,
+                        "context_speech_end_sent": True,
                         "signal_quality": "GOOD",
                         "evidence_source": "recorded_sensor_replay",
                         "evidence_fixture_id": "recorded_good_seed_1",
@@ -280,6 +294,49 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertIn(
                 "sensor_condition_mismatch",
                 row["sensor_condition_exclusion_reason"],
+            )
+
+    def test_both_policy_without_safe_speech_end_context_is_invalid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session_id = "session_missing_end_context"
+            session = {
+                "session_id": session_id,
+                "experiment_metadata": {
+                    "variant": "A",
+                    "context_policy": "both",
+                    "skill_mode": "none",
+                    "scenario_id": "ordinary_support",
+                    "sensor_feed_mode": "replay",
+                },
+                "records": [{
+                    "transcript": "I'm nervous about my exam.",
+                    "llm_response": "That sounds stressful. Let's take one step at a time.",
+                    "interaction_metadata": {
+                        "context_dispatch_committed": True,
+                        "context_dispatch_reasons": ["speech_start"],
+                        "context_speech_start_sent": True,
+                        "speech_end_context_suppressed": True,
+                        "speech_end_context_suppressed_reason": "model_response_started",
+                        "signal_quality": "GOOD",
+                        "evidence_source": "recorded_sensor_replay",
+                        "evidence_fixture_id": "recorded_good_seed_1",
+                        "replay_source_session_id": "seed_session",
+                        "replay_source_record_index": 1,
+                        "server_turn_complete_events": 1,
+                        "server_interrupted_events": 0,
+                    },
+                }],
+            }
+            Path(directory, f"{session_id}.json").write_text(
+                json.dumps(session), encoding="utf-8"
+            )
+            row = collect_records(directory)[0]
+            self.assertTrue(row["completed_interaction"])
+            self.assertFalse(row["experiment_valid_interaction"])
+            self.assertFalse(row["context_treatment_applied"])
+            self.assertIn(
+                "speech_end_context_not_sent_for_both_policy",
+                row["skill_treatment_exclusion_reason"],
             )
 
 

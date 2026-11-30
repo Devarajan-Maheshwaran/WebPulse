@@ -58,6 +58,7 @@ class TestLiveTelemetry(unittest.TestCase):
             metadata = {
                 "answer_time_evidence_snapshot": {"signal_quality": "GOOD"},
                 "context_dispatch_committed": True,
+                "context_dispatch_reason": "speech_start",
             }
             await send_context_and_record(
                 send, object(), {"x": 1}, telemetry,
@@ -67,6 +68,9 @@ class TestLiveTelemetry(unittest.TestCase):
             self.assertEqual(telemetry["context_payload_bytes"], 323)
             self.assertEqual(telemetry["answer_time_evidence_snapshot"]["signal_quality"], "GOOD")
             self.assertTrue(telemetry["context_dispatch_committed"])
+            self.assertEqual(telemetry["context_dispatch_reasons"], ["speech_start"])
+            self.assertTrue(telemetry["context_speech_start_sent"])
+            self.assertNotIn("context_speech_end_sent", telemetry)
         asyncio.run(scenario())
 
     def test_failed_context_send_does_not_commit_sent_metadata(self):
@@ -83,11 +87,14 @@ class TestLiveTelemetry(unittest.TestCase):
                     send, object(), {"x": 1}, telemetry,
                     payload_bytes=123,
                     dispatch_metadata={
-                        "answer_time_evidence_snapshot": {"signal_quality": "GOOD"}
+                        "answer_time_evidence_snapshot": {"signal_quality": "GOOD"},
+                        "context_dispatch_reason": "speech_end",
                     },
                 )
             self.assertEqual(telemetry["context_messages_sent"], 1)
             self.assertEqual(telemetry["context_payload_bytes"], 200)
+            self.assertNotIn("context_dispatch_reasons", telemetry)
+            self.assertNotIn("context_speech_end_sent", telemetry)
             self.assertEqual(
                 telemetry["answer_time_evidence_snapshot"]["signal_quality"],
                 "WEAK_SIGNAL",

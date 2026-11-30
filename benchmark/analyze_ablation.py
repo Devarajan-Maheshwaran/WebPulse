@@ -100,7 +100,30 @@ def _treatment_status(metadata):
     if mode != "none" and _bool_or_none(metadata.get("intent_skill_update_missed")) is True:
         errors.append("skill_intent_update_missed")
 
-    return not errors, ";".join(errors)
+    # The baseline explicitly requires both context edges. Edge-delta requires
+    # a start snapshot and sends an end update only when evidence actually
+    # changed or the previous snapshot became stale. A required update skipped
+    # because generation/playback had already begun is not a valid treatment.
+    context_policy = str(metadata.get("context_policy") or "").lower()
+    context_reasons = metadata.get("context_dispatch_reasons") or []
+    if not isinstance(context_reasons, list):
+        context_reasons = []
+    if "speech_start" not in context_reasons:
+        errors.append("speech_start_context_not_sent")
+    if context_policy == "both" and "speech_end" not in context_reasons:
+        errors.append("speech_end_context_not_sent_for_both_policy")
+    if _bool_or_none(metadata.get("speech_end_context_suppressed")) is True:
+        errors.append("required_speech_end_context_suppressed")
+
+    context_error_codes = {
+        "speech_start_context_not_sent",
+        "speech_end_context_not_sent_for_both_policy",
+        "required_speech_end_context_suppressed",
+    }
+    context_treatment_applied = not any(
+        error in context_error_codes for error in errors
+    )
+    return not errors, ";".join(errors), context_treatment_applied
 
 
 
@@ -195,7 +218,7 @@ def _completion_status(record, metadata):
     dispatch_committed = _bool_or_none(
         metadata.get("context_dispatch_committed")
     ) is True
-    treatment_applied, treatment_reason = _treatment_status(metadata)
+    treatment_applied, treatment_reason, context_treatment_applied = _treatment_status(metadata)
     sensor_condition_applied, sensor_condition_reason = _sensor_condition_status(metadata)
     experiment_reasons = list(reasons)
     if not dispatch_committed:
@@ -223,6 +246,7 @@ def _completion_status(record, metadata):
         ),
         "sensor_condition_applied": sensor_condition_applied,
         "sensor_condition_exclusion_reason": sensor_condition_reason,
+        "context_treatment_applied": context_treatment_applied,
         "skill_treatment_applied": not any(
             item in treatment_reason.split(";")
             for item in {
@@ -300,6 +324,11 @@ def collect_records(session_dir, review_labels=None):
                 "intent_skill_update_missed": _bool_or_none(metadata.get("intent_skill_update_missed")),
                 "detected_skill_after_response_started": metadata.get("detected_skill_after_response_started"),
                 "context_dispatch_committed": _bool_or_none(metadata.get("context_dispatch_committed")),
+                "context_dispatch_reasons": metadata.get("context_dispatch_reasons"),
+                "context_speech_start_sent": _bool_or_none(metadata.get("context_speech_start_sent")),
+                "context_speech_end_sent": _bool_or_none(metadata.get("context_speech_end_sent")),
+                "speech_end_context_suppressed": _bool_or_none(metadata.get("speech_end_context_suppressed")),
+                "speech_end_context_suppressed_reason": metadata.get("speech_end_context_suppressed_reason"),
                 "context_messages_sent": metadata.get("context_messages_sent"),
                 "context_payload_bytes": metadata.get("context_payload_bytes"),
                 "first_audio_ms": metadata.get("first_audio_after_local_vad_ms"),
@@ -316,6 +345,7 @@ def collect_records(session_dir, review_labels=None):
                 "context_dispatch_committed": status["context_dispatch_committed"],
                 "variant_configuration_matches_design": status["variant_configuration_matches_design"],
                 "skill_treatment_applied": status["skill_treatment_applied"],
+                "context_treatment_applied": status["context_treatment_applied"],
                 "sensor_condition_applied": status["sensor_condition_applied"],
                 "sensor_condition_exclusion_reason": status["sensor_condition_exclusion_reason"],
                 "skill_treatment_exclusion_reason": status["skill_treatment_exclusion_reason"],

@@ -88,5 +88,15 @@ async def send_context_and_record(
     telemetry["context_payload_bytes_scope"] = (
         "serialized_clientContent_json_utf8_excluding_wire_overhead"
     )
-    telemetry.update(dict(dispatch_metadata or {}))
+    metadata = dict(dispatch_metadata or {})
+    reason = metadata.get("context_dispatch_reason")
+    if reason:
+        reasons = list(telemetry.get("context_dispatch_reasons", []))
+        reasons.append(reason)
+        telemetry["context_dispatch_reasons"] = reasons
+        if reason == "speech_start":
+            telemetry["context_speech_start_sent"] = True
+        elif reason == "speech_end":
+            telemetry["context_speech_end_sent"] = True
+    telemetry.update(metadata)
 

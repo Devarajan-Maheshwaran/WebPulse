@@ -17,7 +17,7 @@ class TestSensorStateReplay(unittest.TestCase):
             "experiment_metadata": {"rppg_backend": "deep"},
             "records": [{
                 "timestamp_iso": "2026-11-30T10:00:00",
-                "transcript": "Can you tell me my heart rate?",
+                "transcript": "Can you tell me my heart rate and RMSSD estimate?",
                 "llm_response": "The recorded test estimate was about 72.5 BPM.",
                 "heart_rate_bpm": 72.5,
                 "rmssd_ms": 38.0,
@@ -48,7 +48,10 @@ class TestSensorStateReplay(unittest.TestCase):
                     "answer_time_arousal": 0.42,
                     "context_dispatch_committed": True,
                     "server_turn_complete_events": 1,
+                    "server_generation_complete_events": 1,
                     "server_interrupted_events": 0,
+                    "input_transcript_missing": False,
+                    "response_transcript_missing": False,
                     "answer_time_rppg_diagnostics": {
                         "roi_count": 3,
                         "runtime_backend": "efficientphys_onnx",
@@ -167,6 +170,37 @@ class TestSensorStateReplay(unittest.TestCase):
             path = Path(directory) / "session.json"
             path.write_text(json.dumps(session), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "fresh answer-time evidence age"):
+                load_recorded_good_state(path, 1, now_unix=100.0)
+
+    def test_good_replay_rejects_non_vital_or_fragmented_transcript(self):
+        session = self.make_session()
+        session["records"][0]["transcript"] = "Hello Gemini."
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.json"
+            path.write_text(json.dumps(session), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must clearly request"):
+                load_recorded_good_state(path, 1, now_unix=100.0)
+
+    def test_good_replay_rejects_large_roi_disagreement(self):
+        session = self.make_session()
+        session["records"][0]["interaction_metadata"][
+            "answer_time_rppg_diagnostics"
+        ]["roi_hr_spread_bpm"] = 24.0
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.json"
+            path.write_text(json.dumps(session), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exceeds the engineering replay-source screen"):
+                load_recorded_good_state(path, 1, now_unix=100.0)
+
+    def test_good_replay_rejects_missing_generation_complete(self):
+        session = self.make_session()
+        session["records"][0]["interaction_metadata"][
+            "server_generation_complete_events"
+        ] = 0
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.json"
+            path.write_text(json.dumps(session), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "generationComplete"):
                 load_recorded_good_state(path, 1, now_unix=100.0)
 
 

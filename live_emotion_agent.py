@@ -21,6 +21,10 @@ from dotenv import load_dotenv
 
 from audio.valence import estimate_voice_valence, extract_audio_features
 from agent.evidence_context import build_evidence_context
+from agent.audio_gate import (
+    should_dispatch_speech_end_context,
+    should_forward_microphone_audio,
+)
 from agent.skills import (
     get_active_skill,
     render_skill,
@@ -44,7 +48,10 @@ OUTPUT_RATE = 24_000
 CHUNK_FRAMES = 640  # 40 ms of microphone audio
 MIC_QUEUE_CHUNKS = 8  # at most 320 ms of queued input
 STATE_INTERVAL_SECONDS = 1.0
-LOCAL_SPEECH_END_SECONDS = 0.35
+# Keep the previously working local endpoint margin: the server-side Live VAD
+# ends after 300 ms of silence, so speech-end context must be queued before it.
+LOCAL_SPEECH_END_SECONDS = 0.18
+PLAYBACK_ECHO_GUARD_SECONDS = 0.80
 PHYSIOLOGY_MEMORY_SIZE = 10
 MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
 VOICE_NAME = os.getenv("GEMINI_LIVE_VOICE", "Puck")
@@ -102,6 +109,12 @@ Voice valence and other affect estimates are uncertain supporting signals,
 not facts about the user. Never infer or assert that the user is calm, sad,
 happy, anxious, stressed, or depressed based only on sensors. Ask the user
 how they feel instead.
+
+For this spoken wellness session, use English unless the user clearly and
+consistently speaks another language. Never switch languages because of a
+short, noisy, or incomplete transcription fragment, a background sound, or
+your own previous response. When the user's words are unclear, ask them to
+repeat rather than guessing what language or sentence they intended.
 """.strip()
 
 
@@ -112,6 +125,8 @@ class PCMPlayback:
         self._chunks = collections.deque()
         self._offset = 0
         self._lock = threading.Lock()
+        self._had_pending_audio = False
+        self._last_audio_finished_at = 0.0
         self._stream = sd.OutputStream(
             samplerate=OUTPUT_RATE,
             channels=1,
@@ -129,11 +144,26 @@ class PCMPlayback:
         if samples.size:
             with self._lock:
                 self._chunks.append(samples.copy())
+                self._had_pending_audio = True
+
+    def has_pending_or_echo_tail(self, now=None):
+        """True while queued audio plays or the acoustic tail may reach the mic."""
+        now = time.monotonic() if now is None else float(now)
+        with self._lock:
+            pending = bool(self._chunks) or self._had_pending_audio
+            tail = (
+                self._last_audio_finished_at > 0
+                and now - self._last_audio_finished_at < PLAYBACK_ECHO_GUARD_SECONDS
+            )
+            return pending or tail
 
     def clear(self):
         with self._lock:
             self._chunks.clear()
             self._offset = 0
+            if self._had_pending_audio:
+                self._had_pending_audio = False
+                self._last_audio_finished_at = time.monotonic()
 
     def stop(self):
         self.clear()
@@ -154,6 +184,9 @@ class PCMPlayback:
                 if self._offset >= len(chunk):
                     self._chunks.popleft()
                     self._offset = 0
+            if self._had_pending_audio and not self._chunks:
+                self._had_pending_audio = False
+                self._last_audio_finished_at = time.monotonic()
 
 
 class MicrophoneStream:
@@ -380,7 +413,7 @@ class GeminiLiveEmotionAgent:
                 "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                 "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                 "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v2_replay_aware"),
+                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v3_audio_guard"),
             },
         )
         self.microphone.start()
@@ -477,20 +510,27 @@ class GeminiLiveEmotionAgent:
         while True:
             pcm = await self.microphone.audio_queue.get()
             now = time.monotonic()
-            speaking = now - self.microphone.last_speech_at < LOCAL_SPEECH_END_SECONDS
+            playback_active = self.playback.has_pending_or_echo_tail(now)
 
-            # Preserve the previous half-duplex behavior: suppress idle mic
-            # audio during model playback, but continue allowing genuine local
-            # speech to barge in, as in the last known-good interaction.
-            if self._model_speaking and not speaking:
+            # Deliberate half-duplex policy: no barge-in while generated audio
+            # is playing. The queue is still drained, but playback and its
+            # acoustic tail are never forwarded as microphone input.
+            if not should_forward_microphone_audio(
+                model_speaking=self._model_speaking,
+                playback_active=playback_active,
+            ):
                 self._interaction_telemetry["mic_chunks_suppressed_while_model_speaking"] = (
                     self._interaction_telemetry.get("mic_chunks_suppressed_while_model_speaking", 0) + 1
                 )
+                if playback_active:
+                    self._interaction_telemetry["mic_chunks_suppressed_during_playback_or_echo_tail"] = (
+                        self._interaction_telemetry.get(
+                            "mic_chunks_suppressed_during_playback_or_echo_tail", 0
+                        ) + 1
+                    )
                 continue
-            if self._model_speaking and speaking:
-                self._interaction_telemetry["mic_chunks_sent_while_model_speaking"] = (
-                    self._interaction_telemetry.get("mic_chunks_sent_while_model_speaking", 0) + 1
-                )
+
+            speaking = now - self.microphone.last_speech_at < LOCAL_SPEECH_END_SECONDS
 
             if speaking and not self._speech_active:
                 self._speech_active = True
@@ -522,14 +562,48 @@ class GeminiLiveEmotionAgent:
 
             if self._speech_active and not speaking and now - self.microphone.last_speech_at >= LOCAL_SPEECH_END_SECONDS:
                 self._speech_active = False
-                # Both-edge is the baseline. Edge-delta suppresses unchanged
-                # state but refreshes after the transport snapshot ages past 2 s.
+                # Determine whether the edge policy would actually require a
+                # new context dispatch before deciding whether it is safe.
                 snapshot_age = time.monotonic() - self._last_state_sent
                 force_end = (
                     self._context_policy == "both"
                     or snapshot_age >= 2.0
                 )
-                await self._send_latest_context(ws, force=force_end, reason="speech_end")
+                candidate_context = self._latest_memory_context()
+                candidate_skill = select_skill_name(
+                    candidate_context.get("signal_quality"),
+                    user_text=self._input_text,
+                )
+                candidate_context.update(
+                    skill_context_fields(self._skill_mode, candidate_skill)
+                )
+                context_update_needed = should_send_context(
+                    candidate_context,
+                    self._last_state_signature,
+                    force=force_end,
+                )
+                playback_active = self.playback.has_pending_or_echo_tail()
+                safe_to_dispatch = should_dispatch_speech_end_context(
+                    context_update_needed=context_update_needed,
+                    model_speaking=self._model_speaking,
+                    playback_active=playback_active,
+                )
+                if safe_to_dispatch:
+                    await self._send_latest_context(
+                        ws, force=force_end, reason="speech_end"
+                    )
+                elif context_update_needed:
+                    reason = (
+                        "model_response_started"
+                        if self._model_speaking
+                        else "playback_or_echo_tail_active"
+                    )
+                    self._interaction_telemetry[
+                        "speech_end_context_suppressed"
+                    ] = True
+                    self._interaction_telemetry[
+                        "speech_end_context_suppressed_reason"
+                    ] = reason
 
     async def _send_background_state(self, ws):
         while True:
@@ -592,6 +666,7 @@ class GeminiLiveEmotionAgent:
         gate2 = validation.get("gate2_policy_contract", {})
         dispatch_metadata = {
             "skill_mode": self._skill_mode,
+            "context_dispatch_reason": reason,
             "skill_compacted": (
                 bool(skill.get("compacted", False)) if skill else None
             ),
@@ -905,7 +980,7 @@ class GeminiLiveEmotionAgent:
                         "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                         "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                         "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v2_replay_aware"),
+                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v3_audio_guard"),
                         "sensor_feed_mode": self._sensor_feed_mode,
                         "rppg_backend_requested": (
                             os.getenv("RPPG_BACKEND", "deep")
