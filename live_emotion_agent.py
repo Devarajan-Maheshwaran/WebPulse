@@ -692,10 +692,14 @@ class GeminiLiveEmotionAgent:
         if not force and reason == "periodic" and now - self._last_state_sent < STATE_INTERVAL_SECONDS:
             return
         context = self._latest_memory_context()
+        task_intent = detect_user_task(self._input_text)
         skill_name = select_skill_name(
             context.get("signal_quality"),
             user_text=self._input_text,
         )
+        if self._input_text.strip() and reason in {"speech_end", "intent_update"}:
+            context["user_request_transcript"] = self._input_text
+            context["user_task_intent"] = task_intent
         # Include skill selection in the delta signature so a completed
         # transcript can select a more specific skill at speech end.
         # Variant A remains a true no-skill baseline; only skill-enabled
@@ -777,6 +781,8 @@ class GeminiLiveEmotionAgent:
             "replay_source_evidence_age_seconds": context.get("replay_source_evidence_age_seconds"),
             "sensor_feed_mode": self._sensor_feed_mode,
             "selected_skill": skill_name if skill else None,
+            "user_task_intent": context.get("user_task_intent"),
+            "user_request_transcript": context.get("user_request_transcript"),
             "selected_skill_source": (
                 skill.get("candidate_source") if skill else None
             ),
@@ -1108,6 +1114,7 @@ class GeminiLiveEmotionAgent:
                         "latest_usage_metadata": self._latest_usage_snapshot,
                         "input_transcript_missing": not bool(self._input_text.strip()),
                         "response_transcript_missing": not bool(self._output_text.strip()),
+                        "detected_user_task": detect_user_task(self._input_text),
                         "mic_dropped_chunks_total": self.microphone.dropped_audio_chunks,
                         "mic_dropped_chunks_during_turn": (
                             self.microphone.dropped_audio_chunks
