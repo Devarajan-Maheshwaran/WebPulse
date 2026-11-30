@@ -62,7 +62,7 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertEqual(row["rppg_backend_requested"], "deep")
             self.assertEqual(row["rppg_backend_actual"], "efficientphys_onnx")
             self.assertTrue(row["intent_skill_update_missed"])
-            self.assertTrue(row["completed_interaction"])
+            self.assertTrue(row["completed_interaction"])\n            self.assertTrue(row["experiment_valid_interaction"])
             self.assertEqual(
                 row["detected_skill_after_response_started"],
                 "physiology_explanation",
@@ -124,7 +124,7 @@ class TestAblationAnalyzer(unittest.TestCase):
                 "benchmark.analyze_ablation", fromlist=["load_review_labels"]
             ).load_review_labels(labels_path))
             self.assertTrue(rows[0]["completed_interaction"])
-            self.assertFalse(rows[1]["completed_interaction"])
+            self.assertFalse(rows[1]["completed_interaction"])\n            self.assertFalse(rows[1]["experiment_valid_interaction"])
             self.assertIn("server_interruption_recorded", rows[1]["completion_exclusion_reason"])
             self.assertIsNone(rows[1]["success"])
 
@@ -132,6 +132,8 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertEqual(summary["interactions"], 2)
             self.assertEqual(summary["completed_interactions"], 1)
             self.assertEqual(summary["excluded_incomplete_interactions"], 1)
+            self.assertEqual(summary["valid_experiment_interactions"], 1)
+            self.assertEqual(summary["excluded_invalid_experiment_interactions"], 0)
             self.assertEqual(summary["reviewed_interactions"], 1)
             self.assertEqual(summary["successful_interactions"], 1)
             self.assertEqual(summary["success_rate"], 1.0)
