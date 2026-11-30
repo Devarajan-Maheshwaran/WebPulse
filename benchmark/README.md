@@ -50,8 +50,25 @@ python app.py
 
 Repeat with the matrix settings above. Restart the Live process between
 variants so each session has a clean usage-metadata baseline. Use a new
-pseudonymous subject/session label for each participant; never commit raw
-transcripts, raw audio, raw video, API keys, or identifiable information.
+pseudonymous subject/session label for each participant. For every session,
+also set:
+
+```powershell
+$env:WEBPULSE_SCENARIO_ID="ordinary_question"
+$env:WEBPULSE_REPETITION="1"
+$env:WEBPULSE_RUN_ORDER="1"
+$env:WEBPULSE_PROMPT_VERSION="wellness_prompt_v1"
+```
+
+Use the same scenario ID and repetition across matched variants; change only
+the variant and run-order fields as needed. The session JSON stores these
+fields and the analyzer exports them for paired review. It also records both
+the requested rPPG backend and the backend actually observed by the agent,
+because a failed ONNX initialization can cause a classical fallback.
+
+Never commit raw transcripts, raw audio, raw video, API keys, or identifiable
+information. Session exports are ignored by Git by default; publish only
+anonymized aggregate results after review.
 
 ## Minimum scripted scenario set
 
