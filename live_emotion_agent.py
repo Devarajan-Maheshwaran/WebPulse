@@ -90,6 +90,9 @@ STRESS ASSESSMENT:
   stress_estimate_available == true, report the exact stress_state label:
   CALM, NORMAL, or STRESSED. Call it WebPulse's experimental physiological
   stress proxy, not the user's definitive psychological stress.
+- The reported stress_state is temporally smoothed across recent classifier
+  predictions. stress_classifier_raw_label is the latest raw classifier
+  output; it can differ from the smoothed label.
 - Explain its method from stress_classifier_source:
   wesad_rf means a WESAD-trained HRV classifier is being applied to
   camera-derived pulse-variability features. This is a cross-modality/domain
@@ -97,8 +100,10 @@ STRESS ASSESSMENT:
   rmssd_threshold_fallback means a simple RMSSD-threshold rule is being
   used, not a trained classifier. Do not call this fallback a WESAD model.
 - Only state a numeric confidence when stress_classifier_confidence is
-  explicitly present and stress_confidence_semantics is model_probability.
-  Never invent confidence or convert the fallback's fixed constant into one.
+  explicitly present and stress_confidence_semantics is
+  raw_classifier_probability. It applies to the latest raw classifier label,
+  not necessarily the temporally smoothed stress_state. Never invent
+  confidence or convert the fallback's fixed constant into one.
 - If the user asks "am I stressed?" give the available proxy and its limits;
   do not merely say "I cannot determine stress." If the stress estimate is
   unavailable, explain that the HRV features or evidence gate did not support
@@ -477,7 +482,7 @@ class GeminiLiveEmotionAgent:
                 "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                 "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                 "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v3_audio_guard"),
+                "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v4_calibrated_affect"),
             },
         )
         self.microphone.start()
@@ -1144,7 +1149,7 @@ class GeminiLiveEmotionAgent:
                         "scenario_id": os.getenv("WEBPULSE_SCENARIO_ID", "unspecified"),
                         "repetition": os.getenv("WEBPULSE_REPETITION", "unspecified"),
                         "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
-                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v3_audio_guard"),
+                        "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v4_calibrated_affect"),
                         "sensor_feed_mode": self._sensor_feed_mode,
                         "rppg_backend_requested": (
                             os.getenv("RPPG_BACKEND", "deep")
