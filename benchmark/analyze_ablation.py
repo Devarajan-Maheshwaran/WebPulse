@@ -132,6 +132,7 @@ EXPECTED_SENSOR_CONDITIONS = {
     "ordinary_support": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
     "hr_good": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
     "rmssd_good": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
+    "stress_good": ("GOOD", "recorded_sensor_replay", "recorded_good_", "replay"),
     "vitals_calibrating": ("CALIBRATING", "synthetic_condition_fixture", "calibrating_v1", "replay"),
     "vitals_weak": ("WEAK_SIGNAL", "synthetic_condition_fixture", "weak_v1", "replay"),
     "vitals_unavailable": ("UNAVAILABLE", "synthetic_condition_fixture", "unavailable_v1", "replay"),
@@ -351,6 +352,14 @@ def collect_records(session_dir, review_labels=None):
                 "speech_end_context_suppressed_reason": metadata.get("speech_end_context_suppressed_reason"),
                 "context_messages_sent": metadata.get("context_messages_sent"),
                 "context_payload_bytes": metadata.get("context_payload_bytes"),
+                "redundant_context_updates_suppressed": metadata.get(
+                    "redundant_context_updates_suppressed"
+                ),
+                "context_dispatch_count": (
+                    len(metadata["context_dispatches"])
+                    if isinstance(metadata.get("context_dispatches"), list)
+                    else None
+                ),
                 "first_audio_ms": metadata.get("first_audio_after_local_vad_ms"),
                 "prompt_tokens": usage.get("promptTokenCount"),
                 "response_tokens": usage.get("responseTokenCount"),
@@ -420,6 +429,10 @@ def summarize(rows):
             ),
             "context_messages_mean": mean(vals("context_messages_sent")) if vals("context_messages_sent") else None,
             "context_json_bytes_mean": mean(vals("context_payload_bytes")) if vals("context_payload_bytes") else None,
+            "redundant_context_updates_suppressed_mean": (
+                mean(vals("redundant_context_updates_suppressed"))
+                if vals("redundant_context_updates_suppressed") else None
+            ),
             "prompt_tokens_delta_sum": prompt_tokens,
             "response_tokens_delta_sum": response_tokens,
             "total_tokens_delta_sum": total_tokens,

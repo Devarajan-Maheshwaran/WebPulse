@@ -108,7 +108,35 @@ The broker carries raw local state. The Live agent converts it into model-facing
 | `hrv_stress_load_5` | Inverse HRV calmness/stress-load score. |
 | `signal_quality` / `roi_coverage` | Reliability context for interpretation. |
 
-`live_emotion_agent.py` maintains a fixed `deque(maxlen=10)`. At most one scored state is added per second. When the eleventh state arrives, the oldest state is discarded. At speech start and speech end, the agent reads the newest scored state and sends it as incomplete context, so physiology updates do not create unsolicited model turns.
+`live_emotion_agent.py` rebuilds the answer-time context from the freshest sanitized state at the moment of each dispatch; there is no rolling physiology memory window, so a previously `GOOD` snapshot cannot remain `GOOD` after the broker stops updating. At speech start the agent sends a fresh snapshot (`force=True`). At speech end it sends one only when the evidence/skill selection changed or the previous snapshot is at least two seconds old (`edge_delta`), or whenever the `both` policy is selected — and it suppresses the update (recording why) if Gemini has already started generating. Context never creates unsolicited model turns (`turnComplete: false`).
+
+## The seven agent-ablation variants
+
+The controlled agent experiment (see [benchmark/README.md](benchmark/README.md)) compares seven variants on identical replayed sensor conditions. Full protocol: `7 scenarios × 2 repetitions × 7 variants = 98 interactions`. **No results are claimed before the pilot runs and every response is human-reviewed.**
+
+| Variant | `WEBPULSE_VARIANT` | Context policy | Skill mode | Isolated purpose |
+|---|---|---|---|---|
+| A | A | `both` | `none` | Baseline: context at speech start and end, no skill |
+| B | B | `both` | `raw_candidate` | Offline candidate, no validation or compaction |
+| C | C | `both` | `developer` | Human-authored skill, no compaction |
+| D | D | `edge_delta` | `validated` | Validation + compaction + state-delta context pruning |
+| D1 | D1 | `edge_delta` | `candidate_compact` | Compaction without validation |
+| D2 | D2 | `edge_delta` | `candidate_validated` | Validation without compaction |
+| D3 | D3 | `both` | `validated` | Validated/compacted skill, no delta pruning |
+
+Variant B loads the deliberately widened trajectory-bound candidate
+artifacts (verbose reference content, locked 2026-11-30); the B-vs-D contrast
+measures compaction on an identical safety core.
+
+Validation is deliberately narrow and honestly scoped: Gate 1 checks required
+invariants plus policy booleans; Gate 2 checks the declared policy contract on
+four deterministic evidence cases; compaction removes optional reference
+content only. This is an adaptation inspired by SkillReducer (Gao et al.) and
+the cost-inefficiency analysis of Hu et al. (with Prof. Lin Tan) — **not** a
+reproduction of either, and not an automatic skill-learning system. See the
+"Skill validation and compaction: implementation boundary" section of
+[benchmark/README.md](benchmark/README.md) for exactly which proposed
+mechanisms are and are not implemented.
 
 ## Gemini Live behavior
 

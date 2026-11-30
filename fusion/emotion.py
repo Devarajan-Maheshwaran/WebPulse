@@ -14,7 +14,16 @@ import numpy as np
 
 from fusion.wesad_classifier import WESADHRVClassifier
 
-_wesad_classifier_instance = WESADHRVClassifier()
+# Instantiated lazily so importing this module never loads the pickle or
+# prints from library code; the first classifier use pays the load cost.
+_wesad_classifier_instance = None
+
+
+def _get_wesad_classifier():
+    global _wesad_classifier_instance
+    if _wesad_classifier_instance is None:
+        _wesad_classifier_instance = WESADHRVClassifier()
+    return _wesad_classifier_instance
 
 
 class StressStateSmoother:
@@ -83,7 +92,7 @@ class EmotionFuser:
     def __init__(self, arousal_threshold=0.5, valence_threshold=0.0):
         self.arousal_threshold = arousal_threshold
         self.valence_threshold = valence_threshold
-        self.wesad_classifier = _wesad_classifier_instance
+        self.wesad_classifier = _get_wesad_classifier()
 
     def fuse(self, arousal_score, valence_score, hrv_rmssd=None, sdnn=None,
              heart_rate=None, stress_label=None, classifier_confidence=None,
@@ -104,8 +113,11 @@ class EmotionFuser:
                     if arousal_score is not None else None
                 )
             resolved_stress = wesad_pred.get("stress_state", "UNAVAILABLE")
-            confidence = wesad_pred.get("confidence", 0.85)
             source = wesad_pred.get("source", "wesad")
+            confidence = (
+                wesad_pred.get("confidence")
+                if source == "wesad_rf" else None
+            )
         else:
             # Process 1 has already classified and temporally stabilized this
             # body state. Reusing it prevents Process 2 from producing a
@@ -115,7 +127,7 @@ class EmotionFuser:
                 if arousal_score is not None else None
             )
             resolved_stress = str(stress_label).upper()
-            confidence = 0.85 if classifier_confidence is None else classifier_confidence
+            confidence = classifier_confidence
             source = classifier_source or "process_1_wesad"
 
         v = float(max(-1.0, min(1.0, valence_score if valence_score is not None else 0.0)))
@@ -127,7 +139,10 @@ class EmotionFuser:
                 "label": "physiology-unavailable",
                 "stress_label": "UNAVAILABLE",
                 "description": "Reliable physiological evidence is unavailable.",
-                "classifier_confidence": round(float(confidence), 2),
+                "classifier_confidence": (
+                    round(float(confidence), 2)
+                    if confidence is not None else None
+                ),
                 "classifier_source": source,
             }
 
@@ -149,7 +164,10 @@ class EmotionFuser:
             "label": label,
             "stress_label": resolved_stress,
             "description": self.QUADRANT_DESCRIPTIONS[label],
-            "classifier_confidence": round(float(confidence), 2),
+            "classifier_confidence": (
+                round(float(confidence), 2)
+                if confidence is not None else None
+            ),
             "classifier_source": source,
         }
 
