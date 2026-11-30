@@ -82,6 +82,16 @@ class TestSkillGates(unittest.TestCase):
             select_skill_name("GOOD", user_text="I feel anxious about exams"),
             "context_aware_conversation",
         )
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="I feel stressed about exams"),
+            "context_aware_conversation",
+        )
+
+    def test_explicit_stress_measurement_request_uses_physiology_skill(self):
+        self.assertEqual(
+            select_skill_name("GOOD", user_text="What is my stress level?"),
+            "physiology_explanation",
+        )
 
     def test_non_good_signal_keeps_safety_skill_for_vital_request(self):
         self.assertEqual(
