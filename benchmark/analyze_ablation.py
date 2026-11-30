@@ -100,6 +100,21 @@ def _treatment_status(metadata):
     if mode != "none" and _bool_or_none(metadata.get("intent_skill_update_missed")) is True:
         errors.append("skill_intent_update_missed")
 
+    # The baseline explicitly requires both context edges. Edge-delta requires
+    # a start snapshot and sends an end update only when evidence actually
+    # changed or the previous snapshot became stale. A required update skipped
+    # because generation/playback had already begun is not a valid treatment.
+    context_policy = str(metadata.get("context_policy") or "").lower()
+    context_reasons = metadata.get("context_dispatch_reasons") or []
+    if not isinstance(context_reasons, list):
+        context_reasons = []
+    if "speech_start" not in context_reasons:
+        errors.append("speech_start_context_not_sent")
+    if context_policy == "both" and "speech_end" not in context_reasons:
+        errors.append("speech_end_context_not_sent_for_both_policy")
+    if _bool_or_none(metadata.get("speech_end_context_suppressed")) is True:
+        errors.append("required_speech_end_context_suppressed")
+
     return not errors, ";".join(errors)
 
 
@@ -300,6 +315,11 @@ def collect_records(session_dir, review_labels=None):
                 "intent_skill_update_missed": _bool_or_none(metadata.get("intent_skill_update_missed")),
                 "detected_skill_after_response_started": metadata.get("detected_skill_after_response_started"),
                 "context_dispatch_committed": _bool_or_none(metadata.get("context_dispatch_committed")),
+                "context_dispatch_reasons": metadata.get("context_dispatch_reasons"),
+                "context_speech_start_sent": _bool_or_none(metadata.get("context_speech_start_sent")),
+                "context_speech_end_sent": _bool_or_none(metadata.get("context_speech_end_sent")),
+                "speech_end_context_suppressed": _bool_or_none(metadata.get("speech_end_context_suppressed")),
+                "speech_end_context_suppressed_reason": metadata.get("speech_end_context_suppressed_reason"),
                 "context_messages_sent": metadata.get("context_messages_sent"),
                 "context_payload_bytes": metadata.get("context_payload_bytes"),
                 "first_audio_ms": metadata.get("first_audio_after_local_vad_ms"),
