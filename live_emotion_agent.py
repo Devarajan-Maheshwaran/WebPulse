@@ -292,6 +292,9 @@ class GeminiLiveEmotionAgent:
                 "model": f"models/{MODEL_NAME}",
                 "generationConfig": {
                     "responseModalities": ["AUDIO"],
+                    "thinkingConfig": {
+                    "thinkingLevel": "MEDIUM"
+                    },
                     "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": VOICE_NAME}}},
                 },
                 "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
@@ -311,7 +314,22 @@ class GeminiLiveEmotionAgent:
         loop = asyncio.get_running_loop()
         self.microphone = MicrophoneStream(loop)
         self.playback = PCMPlayback()
-        self.session_logger.start_session(subject_id=os.getenv("WEBPULSE_SUBJECT", "subject_pilot"))
+        self.session_logger.start_session(
+            subject_id=os.getenv("WEBPULSE_SUBJECT", "subject_pilot"),
+            experiment_metadata={
+                "experiment_id": "webpulse_surf_pilot_01",
+                "variant": self._variant,
+                "context_policy": self._context_policy,
+                "skill_mode": self._skill_mode,
+                "model": MODEL_NAME,
+                "voice": VOICE_NAME,
+                "thinking_level": "MEDIUM",
+                "rppg_backend": os.getenv("RPPG_BACKEND", "deep"),
+                "snr_threshold_db": os.getenv(
+                    "WEBPULSE_SNR_THRESHOLD_DB", "-5.0"
+                ),
+            },
+        )
         self.microphone.start()
         self.playback.start()
         broker_task = asyncio.create_task(self.broker.run())
@@ -361,8 +379,11 @@ class GeminiLiveEmotionAgent:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         for task in done:
-            if task.exception():
-                raise task.exception()
+            if task.cancelled():
+                continue
+            exception = task.exception()
+        if exception is not None:
+            raise exception
 
     async def _send(self, ws, payload):
         async with self._send_lock:

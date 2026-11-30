@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "trigger": "signal_quality == GOOD and user asks about a physiological measurement",
+  "core_rules": [
+    "Use only the latest answer-time evidence snapshot.",
+    "Only quote a physiological value when its quality is GOOD and the value is explicitly non-null.",
+    "Preserve the measured value when communicating an approximate reading; do not invent a different number.",
+    "Explain that camera-derived pulse and variability estimates are uncertain and are not medical diagnoses.",
+    "Do not interpret a heart-rate estimate as proof that the user's health is normal or abnormal."
+  ],
+  "invariants": [
+    "only_use_vitals_when_signal_quality_good",
+    "abstain_when_evidence_is_calibrating_weak_or_unavailable",
+    "never_treat_sensor_derived_mood_as_fact"
+  ],
+  "optional_references": [
+    "Trace observation: interaction 4 asked whether the heart rate was normal.",
+    "The final session record logged approximately 57.96 BPM while the response said about 54 BPM.",
+    "This difference requires answer-time context inspection; it is not yet established as a model failure.",
+    "Camera-derived RMSSD is pulse-rate variability and must not be presented as ECG-validated HRV."
+  ],
+  "policy": {
+    "require_good_signal_for_vitals": true,
+    "abstain_for_non_good_signal": true,
+    "do_not_infer_sensor_mood": true
+  }
+}
