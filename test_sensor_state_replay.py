@@ -98,7 +98,7 @@ class TestSensorStateReplay(unittest.TestCase):
             self.assertEqual(state["replay_source_session_id"], "camera_capture_test")
             self.assertEqual(
                 state["replay_source_capture_timestamp"],
-                "2026-12-01T00:40:00+00:00",
+                "2026-11-30T10:00:00+00:00",
             )
 
             evidence = build_evidence_context(state, now_unix=500.1)
