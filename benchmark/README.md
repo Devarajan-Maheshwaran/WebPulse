@@ -88,8 +88,12 @@ Choose a record with all three ROIs, a real camera backend, and a plausible
 captured timestamp. The replay loader rejects records unless they contain
 explicit `GOOD` evidence, finite HR and RMSSD/PRV, all three ROIs, an exact
 answer-time evidence timestamp, evidence age no greater than three seconds,
-a committed context dispatch, a completed non-interrupted response, and an
-actual non-replay camera backend.
+a committed context dispatch, a completed non-interrupted response with
+`generationComplete`, a transcript that explicitly asks for a pulse/HR/RMSSD
+reading, and an actual non-replay camera backend. It also applies a 15 BPM
+maximum spread across the three ROI heart-rate estimates. This is a
+conservative engineering source-selection screen only; it is not clinically
+validated and does not alter the live camera's GOOD/WEAK_SIGNAL gate.
 
 ### Run one controlled agent interaction
 
@@ -180,7 +184,8 @@ logged rather than sent into the active response. For the `both` policy,
 those runs are treatment-invalid and must not be counted as completed
 both-edge observations. The prompt defaults to English unless another
 language is clearly and consistently spoken; ambiguous fragments trigger a
-clarification rather than a language switch.
+clarification rather than a language switch. The prompt version is
+`wellness_prompt_v3_audio_guard`.
 
 ## Final pilot protocol: 84 interactions
 
