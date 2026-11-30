@@ -37,8 +37,8 @@ Status: merged into `main` through PR #2; Phase 1 integrity work is tracked sepa
   requirement.
 - The WESAD runtime classifier is inherited from the original prototype.
   The current repository does not include raw `data/WESAD` subject files.
-  Its training script can generate synthetic population-reference samples if
-  no raw files are found, and the current script uses a random window split.
+  Its training script refuses missing-data synthetic training unless a
+  development-only opt-in is explicit; the current script uses a random window split.
   It therefore does not establish subject-independent generalization.
 - The training extractor prioritizes chest ECG, while WebPulse runtime uses
   camera-derived BVP/PRV. Even with measured runtime SDNN, this is a modality
@@ -58,7 +58,7 @@ Status: merged into `main` through PR #2; Phase 1 integrity work is tracked sepa
   successful client-side dispatch, not an explicit server acknowledgment.
 - The ablation analyzer excludes incomplete or interrupted turns and turns
   without a committed context dispatch from response-success and safety rates;
-  raw attempt and token totals remain visible. of this research branch.
+  raw attempt and token totals remain visible.
 - Skill Gate 2 currently checks the declared policy contract. The response
   red-flag filter is a conservative heuristic and still requires human
   review. No automatic LLM skill generation from local session logs has been
