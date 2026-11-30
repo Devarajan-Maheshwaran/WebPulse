@@ -337,7 +337,8 @@ AFFECT_ASSESSMENT_PATTERN = re.compile(
 )
 SELF_REPORT_PATTERN = re.compile(
     r"\b(?:i\s+(?:feel|am)\s+(?:anxious|stressed|overwhelmed|sad|angry|"
-    r"happy|excited|tired|calm)|i\s+am\s+worried|i\s+feel\s+down)\b",
+    r"happy|excited|tired|calm)|i\s+am\s+worried|i\s+feel\s+down|"
+    r"i['’]m\s+(?:anxious|stressed|overwhelmed|sad|angry|happy|excited|tired|calm|worried))\b",
     re.IGNORECASE,
 )
 
