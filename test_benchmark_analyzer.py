@@ -44,6 +44,17 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "skill_validation_passed": True,
                         "skill_gate1_passed": True,
                         "skill_gate2_passed": True,
+                        "detected_user_task": "heart_rate_measurement",
+                        "answer_time_raw_signal_summary": {
+                            "wesad_stress_label": "CALM",
+                            "stress_estimate_available": True,
+                            "stress_classifier_source": "wesad_rf",
+                            "stress_classifier_confidence": 0.74,
+                            "arousal_score_5": 1.8,
+                            "voice_valence": -0.2,
+                            "voice_valence_available": True,
+                            "affect_signal_pattern": "lower_arousal_negative_leaning",
+                        },
                         "intent_skill_update_missed": False,
                         "detected_skill_after_response_started": None,
                         "sensor_feed_mode": "replay",
@@ -93,6 +104,17 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertTrue(row["context_treatment_applied"])
             self.assertEqual(row["signal_quality"], "GOOD")
             self.assertEqual(row["evidence_source"], "recorded_sensor_replay")
+            self.assertEqual(row["detected_user_task"], "heart_rate_measurement")
+            self.assertEqual(row["wesad_stress_label"], "CALM")
+            self.assertEqual(row["stress_classifier_source"], "wesad_rf")
+            self.assertEqual(row["stress_classifier_confidence"], 0.74)
+            self.assertTrue(row["stress_estimate_available"])
+            self.assertEqual(row["voice_valence"], -0.2)
+            self.assertTrue(row["voice_valence_available"])
+            self.assertEqual(
+                row["affect_signal_pattern"],
+                "lower_arousal_negative_leaning",
+            )
             self.assertEqual(
                 row["context_dispatch_reasons"],
                 ["speech_start", "speech_end"],
