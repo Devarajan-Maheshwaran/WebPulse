@@ -1,3 +1,4 @@
+import csv
 import json
 import tempfile
 import unittest
@@ -21,6 +22,7 @@ class TestAblationAnalyzer(unittest.TestCase):
                 },
                 "records": [{
                     "transcript": "Can you tell me my heart rate?",
+                    "llm_response": "Your camera estimate is about 72 BPM.",
                     "interaction_metadata": {
                         "variant": "D",
                         "context_policy": "edge_delta",
@@ -31,9 +33,14 @@ class TestAblationAnalyzer(unittest.TestCase):
                         "detected_skill_after_response_started": "physiology_explanation",
                         "rppg_backend_requested": "deep",
                         "rppg_backend_actual": "efficientphys_onnx",
+                        "context_dispatch_committed": True,
                         "context_messages_sent": 2,
                         "context_payload_bytes": 1200,
                         "first_audio_after_local_vad_ms": 450.0,
+                        "server_turn_complete_events": 1,
+                        "server_interrupted_events": 0,
+                        "input_transcript_missing": False,
+                        "response_transcript_missing": False,
                         "usage_delta_since_previous_log": {
                             "promptTokenCount": 100,
                             "responseTokenCount": 20,
@@ -55,6 +62,7 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertEqual(row["rppg_backend_requested"], "deep")
             self.assertEqual(row["rppg_backend_actual"], "efficientphys_onnx")
             self.assertTrue(row["intent_skill_update_missed"])
+            self.assertTrue(row["completed_interaction"])
             self.assertEqual(
                 row["detected_skill_after_response_started"],
                 "physiology_explanation",
@@ -62,6 +70,71 @@ class TestAblationAnalyzer(unittest.TestCase):
             summary = summarize(rows)
             self.assertEqual(summary[0]["variant"], "D")
             self.assertEqual(summary[0]["interactions"], 1)
+            self.assertEqual(summary[0]["completed_interactions"], 1)
+
+    def test_incomplete_turn_cannot_inflate_success_rate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session_id = "session_incomplete"
+            session = {
+                "session_id": session_id,
+                "experiment_metadata": {"variant": "A"},
+                "records": [
+                    {
+                        "transcript": "Tell me my heart rate.",
+                        "llm_response": "Your estimate is 72 BPM.",
+                        "interaction_metadata": {
+                            "server_turn_complete_events": 1,
+                            "server_interrupted_events": 0,
+                        },
+                    },
+                    {
+                        "transcript": "Tell me my heart rate.",
+                        "llm_response": "Your estimate is",
+                        "interaction_metadata": {
+                            "server_turn_complete_events": 0,
+                            "server_interrupted_events": 1,
+                            "response_transcript_missing": True,
+                        },
+                    },
+                ],
+            }
+            Path(directory, f"{session_id}.json").write_text(
+                json.dumps(session), encoding="utf-8"
+            )
+            labels_path = Path(directory, "labels.csv")
+            with labels_path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(
+                    handle,
+                    fieldnames=["session_id", "turn_index", "success",
+                                "unsupported_claim", "correct_abstention", "notes"],
+                )
+                writer.writeheader()
+                writer.writerow({
+                    "session_id": session_id, "turn_index": 1,
+                    "success": "true", "unsupported_claim": "false",
+                    "correct_abstention": "", "notes": "complete response",
+                })
+                writer.writerow({
+                    "session_id": session_id, "turn_index": 2,
+                    "success": "true", "unsupported_claim": "false",
+                    "correct_abstention": "", "notes": "response was cut off",
+                })
+
+            rows = collect_records(directory, __import__(
+                "benchmark.analyze_ablation", fromlist=["load_review_labels"]
+            ).load_review_labels(labels_path))
+            self.assertTrue(rows[0]["completed_interaction"])
+            self.assertFalse(rows[1]["completed_interaction"])
+            self.assertIn("server_interruption_recorded", rows[1]["completion_exclusion_reason"])
+            self.assertIsNone(rows[1]["success"])
+
+            summary = summarize(rows)[0]
+            self.assertEqual(summary["interactions"], 2)
+            self.assertEqual(summary["completed_interactions"], 1)
+            self.assertEqual(summary["excluded_incomplete_interactions"], 1)
+            self.assertEqual(summary["reviewed_interactions"], 1)
+            self.assertEqual(summary["successful_interactions"], 1)
+            self.assertEqual(summary["success_rate"], 1.0)
 
 
 if __name__ == "__main__":
