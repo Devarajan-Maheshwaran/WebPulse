@@ -594,8 +594,6 @@ class GeminiLiveEmotionAgent:
                 continue
 
             speaking = now - self.microphone.last_speech_at < LOCAL_SPEECH_END_SECONDS
-            if speaking:
-                self.microphone.add_analysis_audio(pcm)
 
             if speaking and not self._speech_active:
                 self._speech_active = True
@@ -624,6 +622,9 @@ class GeminiLiveEmotionAgent:
                 }
                 await self.hud.update({"transcript": ""})
                 await self._send_latest_context(ws, force=True, reason="speech_start")
+
+            if speaking:
+                self.microphone.add_analysis_audio(pcm)
 
             await self._send(ws, {"realtimeInput": {"audio": {
                 "mimeType": "audio/pcm;rate=16000",
@@ -820,33 +821,43 @@ class GeminiLiveEmotionAgent:
 
     def _fused_from_current_state(self):
         evidence = build_evidence_context(self.current_state)
-        valence = self.current_state.get("valence")
-        try:
-            valence = float(np.clip(float(valence), -1.0, 1.0)) if valence is not None else 0.0
-        except (TypeError, ValueError):
-            valence = 0.0
+        valence = evidence.get("voice_valence")
         if evidence["signal_quality"] != "GOOD":
             return {
                 "arousal": None,
                 "valence": valence,
-                "label": "sensor-unavailable",
+                "label": "voice-tone-only" if valence is not None else "sensor-unavailable",
                 "stress_label": "UNAVAILABLE",
-                "description": "Physiology unavailable; rely on the user's own report.",
+                "description": (
+                    "Fresh voice-tone cue only; biometric stress and arousal unavailable."
+                    if valence is not None
+                    else "Physiological and voice-tone estimates unavailable; rely on the user's own report."
+                ),
             }
         arousal = evidence.get("arousal")
         stress = evidence.get("stress_state", "UNAVAILABLE")
-        if arousal is None:
-            label = "physiology-incomplete"
-            description = "A valid pulse estimate is available, but arousal is unavailable."
-        else:
+        if arousal is not None and valence is not None:
             high = arousal >= 0.5
-            positive = valence >= 0.0
+            positive = valence >= 0.15
+            negative = valence <= -0.15
+            tone = "positive-leaning" if positive else "negative-leaning" if negative else "near-neutral"
             label = (
-                "aroused-positive" if high and positive else
-                "aroused-negative" if high else
-                "calm-positive" if positive else "calm-negative"
+                "higher-arousal/" + tone if high
+                else "lower-arousal/" + tone
             )
-            description = "Camera-derived physiology and voice features are uncertain context, not a mood diagnosis."
+            description = (
+                "Experimental physiological arousal and heuristic voice-tone dimensions; "
+                "not a definitive emotion label."
+            )
+        elif arousal is not None:
+            label = "arousal-only"
+            description = "Experimental physiological arousal is available; no fresh voice-tone cue."
+        elif valence is not None:
+            label = "voice-tone-only"
+            description = "Heuristic voice-tone cue is available; physiological arousal is unavailable."
+        else:
+            label = "physiology-incomplete"
+            description = "Pulse estimate is present, but stress/arousal and voice-tone cues are incomplete."
         return {
             "arousal": arousal,
             "valence": valence,
@@ -856,10 +867,20 @@ class GeminiLiveEmotionAgent:
         }
 
     def _fused_from_context(self, context):
-        """Provide HUD labels while keeping model context evidence-gated."""
+        """Return dimensional affect cues only when each source is independently fresh."""
         fused = self._fused_from_current_state()
         if context.get("signal_quality") != "GOOD":
-            fused["label"] = "UNAVAILABLE"
+            fused["arousal"] = None
+            fused["stress_label"] = "UNAVAILABLE"
+            fused["label"] = (
+                "voice-tone-only"
+                if context.get("voice_valence_available")
+                else "UNAVAILABLE"
+            )
+        if not context.get("voice_valence_available"):
+            fused["valence"] = None
+            if fused.get("arousal") is not None:
+                fused["label"] = "arousal-only"
         return fused
 
     def _build_scored_context(self, fused):
@@ -878,20 +899,50 @@ class GeminiLiveEmotionAgent:
         hr = evidence.get("heart_rate") if quality == "GOOD" else None
         rmssd = evidence.get("rmssd") if quality == "GOOD" else None
         stress = evidence.get("stress_state", "UNAVAILABLE") if quality == "GOOD" else "UNAVAILABLE"
-        valence = fused.get("valence", 0.0)
-        stress_score = {"CALM": 1.0, "NORMAL": 3.0, "STRESSED": 5.0}.get(stress) if rmssd is not None else None
+        voice_valence = evidence.get("voice_valence")
+        stress_score = (
+            {"CALM": 1.0, "NORMAL": 3.0, "STRESSED": 5.0}.get(stress)
+            if rmssd is not None and evidence.get("stress_estimate_available")
+            else None
+        )
         arousal_score = round(1.0 + 4.0 * arousal, 1) if arousal is not None else None
+        voice_valence_score = (
+            round(1.0 + 2.0 * (voice_valence + 1.0), 1)
+            if voice_valence is not None else None
+        )
         bio_score = (
             round(0.7 * stress_score + 0.3 * arousal_score, 1)
             if stress_score is not None and arousal_score is not None else None
         )
+        if arousal is not None and voice_valence is not None:
+            tone = (
+                "positive_leaning" if voice_valence >= 0.15 else
+                "negative_leaning" if voice_valence <= -0.15 else
+                "near_neutral"
+            )
+            affect_pattern = (
+                ("higher_arousal_" if arousal >= 0.5 else "lower_arousal_")
+                + tone
+            )
+        else:
+            affect_pattern = None
         return {
             "bio_state_score_5": bio_score,
-            "bio_state_label": "UNAVAILABLE" if bio_score is None else "ACTIVE",
+            "bio_state_label": "EXPERIMENTAL_COMPOSITE" if bio_score is not None else "UNAVAILABLE",
             "wesad_stress_label": stress,
             "wesad_stress_score_5": stress_score,
+            "stress_estimate_available": bool(evidence.get("stress_estimate_available")),
+            "stress_classifier_source": evidence.get("stress_classifier_source"),
+            "stress_classifier_confidence": evidence.get("stress_classifier_confidence"),
+            "stress_confidence_semantics": evidence.get("stress_confidence_semantics"),
+            "stress_classifier_raw_label": evidence.get("stress_classifier_raw_label"),
             "arousal_score_5": arousal_score,
-            "voice_valence_score_5": round(1.0 + 2.0 * (valence + 1.0), 1),
+            "voice_valence": voice_valence,
+            "voice_valence_available": voice_valence is not None,
+            "voice_valence_age_seconds": evidence.get("voice_valence_age_seconds"),
+            "voice_valence_source": evidence.get("voice_valence_source"),
+            "voice_valence_score_5": voice_valence_score,
+            "affect_signal_pattern": affect_pattern,
             "hr_score_5": score(hr, 50.0, 120.0),
             "hrv_stress_load_5": score(rmssd, 10.0, 100.0, invert=True),
             "heart_rate_bpm": hr,
@@ -907,15 +958,41 @@ class GeminiLiveEmotionAgent:
             "replay_source_session_id": evidence.get("replay_source_session_id"),
             "replay_source_record_index": evidence.get("replay_source_record_index"),
             "replay_source_capture_timestamp": evidence.get("replay_source_capture_timestamp"),
+            "replay_source_backend": evidence.get("replay_source_backend"),
+            "replay_source_evidence_age_seconds": evidence.get("replay_source_evidence_age_seconds"),
         }
 
     async def _update_valence(self):
         while True:
-            await asyncio.sleep(2.0)
-            samples = self.microphone.recent_float_audio()
-            if len(samples) >= INPUT_RATE:
-                features = await asyncio.to_thread(extract_audio_features, samples, INPUT_RATE)
-                self.current_state["valence"] = float(estimate_voice_valence(features)) if features.get("has_speech") else 0.0
+            await asyncio.sleep(1.0)
+            samples, last_sample_at = self.microphone.analysis_snapshot()
+            fresh_user_speech = (
+                last_sample_at is not None
+                and time.monotonic() - last_sample_at <= 2.5
+            )
+            if not fresh_user_speech:
+                self.current_state["valence"] = None
+                self.current_state["voice_valence_available"] = False
+                self.current_state["voice_valence_timestamp_unix"] = None
+                self.current_state["voice_valence_source"] = None
+                continue
+            if len(samples) < INPUT_RATE:
+                continue
+            features = await asyncio.to_thread(
+                extract_audio_features, samples, INPUT_RATE
+            )
+            if not features.get("has_speech"):
+                self.current_state["valence"] = None
+                self.current_state["voice_valence_available"] = False
+                self.current_state["voice_valence_timestamp_unix"] = None
+                self.current_state["voice_valence_source"] = None
+                continue
+            self.current_state["valence"] = float(
+                estimate_voice_valence(features)
+            )
+            self.current_state["voice_valence_available"] = True
+            self.current_state["voice_valence_timestamp_unix"] = time.time()
+            self.current_state["voice_valence_source"] = "heuristic_pitch_energy"
 
     async def _receive_server(self, ws):
         async for raw in ws:
