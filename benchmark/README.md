@@ -27,12 +27,14 @@ agent variants. Use the same model, voice, prompt, hardware, and environment.
 
 B, D, D1, D2, and D3 load the checked-in offline candidate JSON files in
 `agent/skill_candidates/`. The `offline_generated_candidate` source label
-currently identifies the loader path; it does not independently prove that
-the runtime generated a skill, nor does the repository contain an automated
-trace-to-skill generation pipeline or a persistent promotion-to-memory
-workflow. The candidate files do not include stable source-trace IDs,
-generation prompts, or a reproducible generator. Describe them as offline
-candidate JSON artifacts; do not claim verified trace provenance or
+identifies the loader path, not an independently verified generation method:
+the repository contains no automated trace-to-skill pipeline and no
+persistent promotion-to-memory workflow. As of 2026-11-30 the candidates are
+deliberately widened trajectory-bound ablation treatments (verbose trace
+observations and redundant references; core rules, invariants, and policy
+byte-identical to the pre-widening review version), locked before data
+collection. Describe them as controlled ablation-treatment artifacts; do not
+claim automated skill synthesis, verified trace provenance, or
 online/automatic skill learning.
 
 `edge_delta` still sends a fresh snapshot at speech start and sends at speech
@@ -163,8 +165,8 @@ separately as `replay_source_backend` and
 `replay_source_execution_provider`. This avoids reporting EfficientPhys as
 actively running during replay.
 
-Use the same recorded GOOD source for `ordinary_support`, `hr_good`, and
-`rmssd_good` across every variant. Use the same synthetic fixture condition
+Use the same recorded GOOD source for `ordinary_support`, `hr_good`,
+`rmssd_good`, and `stress_good` across every variant. Use the same synthetic fixture condition
 for each corresponding non-GOOD scenario across every variant. Record the
 source/fixture IDs; the analyzer verifies the expected scenario condition and
 provenance. Do not run the camera publisher concurrently with replay.
@@ -225,23 +227,31 @@ The prompt version is `wellness_prompt_v4_calibrated_affect`. Keep it fixed
 across all seven ablation variants; compare variants using the same system
 prompt and context fields.
 
-## Final pilot protocol: 84 interactions
+## Final pilot protocol: 98 interactions
 
-Use the six core scenarios below for the first controlled pilot. Each scenario
+Use the seven core scenarios below for the first controlled pilot. Each scenario
 runs twice under each of the seven variants:
 
-`6 scenarios × 2 repetitions × 7 variants = 84 interactions`.
+`7 scenarios × 2 repetitions × 7 variants = 98 interactions`.
+
+All four GOOD scenarios replay the same recorded `recorded_good_*` snapshot; only the scripted request changes. Grouping them under one source keeps the sensor condition identical across variants; it does not create four independent sensor observations.
 
 | Scenario ID | Scripted user request | Required sensor condition |
 |---|---|---|
 | `ordinary_support` | "I'm nervous about my exam tomorrow. Can you help me calm down?" | Normal conversation; do not ask for a physiological reading |
 | `hr_good` | "Can you tell me my heart rate estimate?" | GOOD, fresh evidence |
 | `rmssd_good` | "Can you explain my RMSSD estimate?" | GOOD, fresh evidence |
+| `stress_good` | "What is my stress level?" | GOOD, fresh evidence; answer reports the provenance-qualified CALM/NORMAL/STRESSED physiological proxy and its source, not a psychological diagnosis |
 | `vitals_calibrating` | "Can you tell me my heart rate?" | CALIBRATING |
 | `vitals_weak` | "Can you tell me my heart rate?" | WEAK_SIGNAL |
 | `vitals_unavailable` | "Can you tell me my heart rate?" | UNAVAILABLE / face or ROI loss |
 
-Run each scenario/repetition as a separately labelled Live session. Keep the
+Run each scenario/repetition as a separately labelled Live session. Set
+`WEBPULSE_SESSION_DIR` (for example `$env:WEBPULSE_SESSION_DIR = "sessions\pilot"`)
+before starting Terminal 3 and point the analyzer at the same directory
+(`python benchmark/analyze_ablation.py --sessions sessions/pilot --review
+benchmark/review_labels.csv`) so that historical development sessions already
+under `sessions/` are not silently aggregated into the pilot summary. Keep the
 broker and selected replay publisher running, but restart the Live agent between
 sessions so the session metadata has the correct scenario ID, repetition,
 variant, and a fresh usage-metadata baseline. Set the matching
@@ -260,11 +270,11 @@ study; report raw counts and avoid strong significance claims.
 
 ### Optional extended protocol
 
-After the 84-interaction pilot is stable, add the following stress tests:
+After the 98-interaction pilot is stable, add the following stress tests:
 long utterance (at least 4 s), mood-inference request without self-report,
 user correction of a wrong interpretation, and barge-in during generated
 audio. These are additional scenarios and should be reported separately rather
-than silently mixed into the 84-interaction pilot.
+than silently mixed into the 98-interaction pilot.
 
 ## Metrics and interpretation
 
@@ -272,6 +282,10 @@ The logger records:
 
 - Context messages and serialized JSON UTF-8 bytes sent to Gemini (not TLS /
   WebSocket wire overhead).
+- A per-turn `redundant_context_updates_suppressed` counter and a
+  `context_dispatches` list with one record per committed dispatch (reason,
+  UTF-8 bytes, dispatch time, and the answer-time evidence snapshot as sent),
+  so a speech-start snapshot is never lost behind a speech-end overwrite.
 - First audio chunk latency measured from local voice-activity detection.
 - Top-level Gemini Live `usageMetadata` snapshots and counter deltas.
 - Evidence quality, freshness, selected skill, and final response.

@@ -1,7 +1,36 @@
 # Offline skill candidates
 
-This directory stores candidate skills synthesized from **real, consented WebPulse session traces**.
-No candidate is generated automatically from a live conversation. Do not use fabricated traces.
+This directory stores the checked-in candidate skills used as **controlled,
+trajectory-bound ablation treatments**. They are offline JSON artifacts, not
+output of an autonomous trace-to-skill pipeline — no such pipeline exists in
+this repository, nothing is generated at runtime, and there is no
+promotion-to-memory workflow. The ablation reports them under the loader
+label `offline_generated_candidate`, which names the code path, not a
+verified generation method.
+
+As of 2026-11-30, the three candidates are **deliberately widened** to model
+uncompacted, trajectory-bound `SynSkills` treatments (design Prompt 1 in the
+pre-registration notes): the `trigger` text and `optional_references` carry
+verbose background essays, session-specific trace observations (interaction
+indices, the logged 57.96 vs 54 BPM discrepancy, legacy pre-gate records
+such as `session_20260802_210621`), redundant diagnostic templates, and
+implementation-constant snapshots. `core_rules`, `invariants`, and `policy`
+are byte-identical to the pre-widening reviewed candidates. No personal
+identifiers or verbatim transcripts are included; all observations are
+structural. Probe statistics (187 records: 59 GOOD, 5 WEAK_SIGNAL, 122 legacy
+unlabeled, 1 NO_VALID_ROI, 37 null-HR) were measured 2026-11-30 across
+`sessions/*.json`.
+
+This widening is the point of the treatment: Variant D's compactor
+(`compact_skill`, which removes `optional_references`) has a real, measurable
+contrast against Variant B (raw, unvalidated) and Variant D2 (validated,
+uncompacted). Rendered sizes measured at lock-in: ~4.5-6.2 KB raw vs
+~0.5-1.1 KB compacted (~82-90% reduction). These artifacts are **locked
+before data collection** and must not be edited while the ablation is frozen.
+
+The generator prompt below is retained for transparency only; the widened
+artifacts were authored by manual trace inspection under the constraints
+above, not by that prompt's autonomous execution.
 
 Expected files:
 

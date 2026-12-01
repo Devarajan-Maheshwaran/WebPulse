@@ -1,8 +1,11 @@
 # WebPulse research implementation audit
 
-Status: merged into `main` through PR #2; Phase 1 integrity work is tracked separately until reviewed.
+Status: merged into `main` through PR #6 (`bcf33c5`). The 2026-11-30 Phase 1
+integrity corrections (context-dispatch audit trail, suppression counters,
+dead-code removal, provenance wording, seven-scenario protocol) are listed at
+the bottom of this document.
 
-## Implemented in this branch
+## Implemented
 
 1. Four-state signal evidence gate: `CALIBRATING`, `WEAK_SIGNAL`,
    `UNAVAILABLE`, `GOOD`.
@@ -23,17 +26,17 @@ Status: merged into `main` through PR #2; Phase 1 integrity work is tracked sepa
    playback is idle. Missing/stale voice tone is null, not neutral.
 9. Spoken task routing distinguishes HR, PRV, stress assessment, affect-signal
    assessment, self-reported emotional support, and general conversation.
-7. Session logs now preserve interaction metadata, serialized context message
+9. Session logs now preserve interaction metadata, serialized context message
    bytes, first-audio-after-local-VAD latency, and Live API usage metadata
    snapshots/deltas where supplied.
-8. Added skill definitions, checked-in offline candidate loading, optional-
-   reference compaction, structural invariant checks, and deterministic
-   policy-contract cases; added a conservative response red-flag filter.
-   These are not automatic skill generation, a persistent memory-promotion
-   pipeline, full natural-language functional validation, or a SkillReducer
-   reproduction.
-9. Added an ablation log analyzer and manual review-label template.
-10. Removed synthesized SDNN and default HR values from WESAD classifier
+10. Added skill definitions, checked-in offline candidate loading, optional-
+    reference compaction, structural invariant checks, and deterministic
+    policy-contract cases; added a conservative response red-flag filter.
+    These are not automatic skill generation, a persistent memory-promotion
+    pipeline, full natural-language functional validation, or a SkillReducer
+    reproduction.
+11. Added an ablation log analyzer and manual review-label template.
+12. Removed synthesized SDNN and default HR values from WESAD classifier
     feature construction; runtime now computes SDNN from actual pulse intervals.
 
 ## Important interpretation limits
@@ -129,3 +132,57 @@ support a claim that the full agent is cheaper, that generated skills
 generalize, or that physiological accuracy improved. Those require the
 recorded A/B/C/D/D1/D2/D3 runs and human-reviewed held-out responses described
 in `benchmark/README.md`.
+
+
+## Phase 1 integrity corrections (2026-11-30)
+
+- **Per-dispatch audit trail.** `send_context_and_record` now appends one
+  record per *committed* dispatch to `context_dispatches` in the telemetry
+  (reason, dispatch time, UTF-8 bytes, signal quality, selected skill, and the
+  answer-time evidence snapshot as sent). The flat `answer_time_*` keys remain
+  last-write-wins for analyzer compatibility; a speech-start snapshot is no
+  longer lost behind a speech-end dispatch. A failed send appends nothing.
+- **Redundant-suppression accounting.** A per-turn
+  `redundant_context_updates_suppressed` counter is incremented when the
+  state-delta policy declines a speech-end refresh (unchanged evidence) and at
+  the non-forced redundant-send early return. Previously this behavior was
+  invisible in logs; only `context_messages_sent` showed it indirectly. The
+  analyzer passes the counter through and aggregates
+  `redundant_context_updates_suppressed_mean`.
+- **Dead code removed.** The write-only 10-entry physiology deque
+  (`_physiology_memory`) was removed; answer-time context has always been
+  rebuilt from `current_state` at dispatch, and the root README no longer
+  describes a memory window that did not affect behavior.
+- **No fallback constant as confidence.** `fusion/emotion.py` now reports
+  `classifier_confidence: None` unless the trained WESAD RF actually produced
+  a probability; the RMSSD-threshold fallback's fixed constant is not silently
+  surfaced. The classifier is instantiated lazily on first use, not at import.
+- **Protocol coverage.** A dedicated GOOD stress-assessment scenario
+  (`stress_good`, same recorded GOOD replay source) was added: `7 scenarios ×
+  2 repetitions × 7 variants = 98 interactions`. The analyzer's scenario
+  expectations and both READMEs were updated. The prompt version is unchanged.
+- **Provenance wording.** Candidate-skill docs now state plainly that the
+  checked-in candidates are offline artifacts (loader label
+  `offline_generated_candidate` names the code path, not a verified generation
+  method). Explicit non-adoption decisions: no two-tier `SKILL.md` +
+  `references/` packaging, no DDMIN/YAML routing minimization, no skill-level
+  3-ROI physics gate, and no change to the `-5.0 dB` engineering gate
+  threshold.
+- **Variant B widened and locked (2026-11-30).** The three candidate JSONs
+  were widened into controlled trajectory-bound SynSkills ablation treatments
+  (verbose trace observations, redundant diagnostic templates, implementation
+  constant snapshots; measured ~82-90% rendered-size reduction under
+  compaction). Core rules, invariants, and policy are byte-identical to the
+  pre-widening reviewed candidates; gates still pass (Gate 1 + Gate 2) and
+  validated mode still promotes. Artifacts are locked before data collection
+  and must not change while the ablation is frozen.
+- **Pilot executed and results published (2026-12-01).** 98 interactions
+  (107 turns; 9 double-turn reconnections, 7 invalid turns + 2 system-error
+  exclusions, 13 turns excluded by completeness gates, 94 protocol-valid).
+  Results committed in the root README ("Pilot ablation results") with
+  `benchmark/ablation_summary.csv`; `sessions/pilot/` is excluded from
+  version control by the `.gitignore` update. Review labels are AI-drafted
+  (deterministic fixture rules + rubric) and are **not** claimed to be
+  human-verified row by row. The runtime model default was aligned with the
+  pilot configuration (`gemini-3.8-live-extended-thinking`) rather than the
+  previously documented `gemini-3.1-flash-live-preview`.

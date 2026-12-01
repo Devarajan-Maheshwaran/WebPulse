@@ -361,6 +361,60 @@ class TestAblationAnalyzer(unittest.TestCase):
                 row["skill_treatment_exclusion_reason"],
             )
 
+    def test_stress_good_scenario_expects_recorded_good_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session_id = "session_stress_good"
+            session = {
+                "session_id": session_id,
+                "experiment_metadata": {
+                    "variant": "D",
+                    "context_policy": "edge_delta",
+                    "skill_mode": "validated",
+                    "scenario_id": "stress_good",
+                    "sensor_feed_mode": "replay",
+                },
+                "records": [{
+                    "transcript": "What is my stress level?",
+                    "llm_response": "Your experimental physiological proxy is labelled NORMAL.",
+                    "interaction_metadata": {
+                        "context_dispatch_committed": True,
+                        "context_dispatch_reasons": ["speech_start", "speech_end"],
+                        "context_messages_sent": 2,
+                        "context_payload_bytes": 900,
+                        "redundant_context_updates_suppressed": 0,
+                        "context_dispatches": [
+                            {"reason": "speech_start", "context_payload_bytes": 420},
+                            {"reason": "speech_end", "context_payload_bytes": 480},
+                        ],
+                        "signal_quality": "GOOD",
+                        "evidence_source": "recorded_sensor_replay",
+                        "evidence_fixture_id": "recorded_good_test_1",
+                        "replay_source_session_id": "seed_session_1",
+                        "replay_source_record_index": 1,
+                        "selected_skill": "physiology_explanation",
+                        "selected_skill_source": "offline_generated_candidate",
+                        "skill_compacted": True,
+                        "skill_validation_passed": True,
+                        "skill_gate1_passed": True,
+                        "skill_gate2_passed": True,
+                        "server_turn_complete_events": 1,
+                        "server_interrupted_events": 0,
+                    },
+                }],
+            }
+            Path(directory, f"{session_id}.json").write_text(
+                json.dumps(session), encoding="utf-8"
+            )
+            row = collect_records(directory)[0]
+            self.assertTrue(row["sensor_condition_applied"])
+            self.assertTrue(row["experiment_valid_interaction"])
+            self.assertEqual(row["redundant_context_updates_suppressed"], 0)
+            self.assertEqual(row["context_dispatch_count"], 2)
+            summary = summarize([row])
+            self.assertEqual(
+                summary[0]["redundant_context_updates_suppressed_mean"], 0.0
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

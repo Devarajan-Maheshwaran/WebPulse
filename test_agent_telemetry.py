@@ -73,6 +73,63 @@ class TestLiveTelemetry(unittest.TestCase):
             self.assertNotIn("context_speech_end_sent", telemetry)
         asyncio.run(scenario())
 
+    def test_two_dispatches_accumulate_per_turn_audit_records(self):
+        async def scenario():
+            telemetry = {"context_messages_sent": 0, "context_payload_bytes": 0}
+            async def send(_ws, _payload):
+                return None
+            base_metadata = {
+                "context_dispatch_committed": True,
+                "evidence_source": "camera_live",
+                "selected_skill": "context_aware_conversation",
+            }
+            for reason, quality, hr in (
+                ("speech_start", "GOOD", 72.0),
+                ("speech_end", "GOOD", 75.0),
+            ):
+                metadata = dict(base_metadata)
+                metadata["context_dispatch_reason"] = reason
+                metadata["answer_time_evidence_snapshot"] = {
+                    "signal_quality": quality,
+                    "heart_rate_bpm": hr,
+                }
+                await send_context_and_record(
+                    send, object(), {"reason": reason}, telemetry,
+                    payload_bytes=100, dispatch_metadata=metadata,
+                )
+            dispatches = telemetry["context_dispatches"]
+            self.assertEqual([d["reason"] for d in dispatches],
+                             ["speech_start", "speech_end"])
+            self.assertEqual([d["answer_time_evidence_snapshot"]["heart_rate_bpm"]
+                              for d in dispatches], [72.0, 75.0])
+            self.assertEqual([d["context_payload_bytes"] for d in dispatches], [100, 100])
+            self.assertTrue(all(
+                isinstance(d["dispatched_at_unix"], float) for d in dispatches
+            ))
+            # Flat answer-time keys keep last-write-wins semantics by contract.
+            self.assertEqual(
+                telemetry["answer_time_evidence_snapshot"]["heart_rate_bpm"], 75.0
+            )
+            self.assertEqual(telemetry["context_messages_sent"], 2)
+        asyncio.run(scenario())
+
+    def test_failed_context_send_appends_no_dispatch_record(self):
+        async def scenario():
+            telemetry = {"context_messages_sent": 0, "context_payload_bytes": 0}
+            async def send(_ws, _payload):
+                raise ConnectionError("simulated disconnect")
+            with self.assertRaises(ConnectionError):
+                await send_context_and_record(
+                    send, object(), {"x": 1}, telemetry,
+                    payload_bytes=100,
+                    dispatch_metadata={
+                        "context_dispatch_reason": "speech_start",
+                        "answer_time_evidence_snapshot": {"signal_quality": "GOOD"},
+                    },
+                )
+            self.assertNotIn("context_dispatches", telemetry)
+        asyncio.run(scenario())
+
     def test_failed_context_send_does_not_commit_sent_metadata(self):
         async def scenario():
             telemetry = {

@@ -1,5 +1,7 @@
 """Helpers for reading Gemini Live usage snapshots without double-counting."""
 
+import time
+
 NUMERIC_USAGE_FIELDS = (
     "promptTokenCount",
     "responseTokenCount",
@@ -98,5 +100,26 @@ async def send_context_and_record(
             telemetry["context_speech_start_sent"] = True
         elif reason == "speech_end":
             telemetry["context_speech_end_sent"] = True
+    # Per-dispatch audit record. The flat answer_time_* keys above retain
+    # last-write-wins semantics for backward compatibility with the ablation
+    # analyzer; this list preserves every committed dispatch (reason, bytes,
+    # and the answer-time snapshot as sent) so a speech-start snapshot is not
+    # lost when a speech-end dispatch follows it in the same turn.
+    snapshot = metadata.get("answer_time_evidence_snapshot")
+    dispatch_record = {
+        "reason": reason,
+        "dispatched_at_unix": time.time(),
+        "context_payload_bytes": int(payload_bytes),
+        "signal_quality": (
+            snapshot.get("signal_quality") if isinstance(snapshot, dict) else None
+        ),
+        "evidence_source": metadata.get("evidence_source"),
+        "evidence_fixture_id": metadata.get("evidence_fixture_id"),
+        "selected_skill": metadata.get("selected_skill"),
+        "answer_time_evidence_snapshot": snapshot,
+    }
+    dispatches = list(telemetry.get("context_dispatches", []))
+    dispatches.append(dispatch_record)
+    telemetry["context_dispatches"] = dispatches
     telemetry.update(metadata)
 

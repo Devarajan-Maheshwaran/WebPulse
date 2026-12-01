@@ -54,8 +54,7 @@ STATE_INTERVAL_SECONDS = 1.0
 # ends after 300 ms of silence, so speech-end context must be queued before it.
 LOCAL_SPEECH_END_SECONDS = 0.18
 PLAYBACK_ECHO_GUARD_SECONDS = 0.80
-PHYSIOLOGY_MEMORY_SIZE = 10
-MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
+MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live-extended-thinking")
 VOICE_NAME = os.getenv("GEMINI_LIVE_VOICE", "Puck")
 WS_ENDPOINT = (
     "wss://generativelanguage.googleapis.com/ws/"
@@ -401,14 +400,14 @@ class GeminiLiveEmotionAgent:
         self.playback = None
         self.broker = BrokerStateSubscriber(self.state_queue)
         self.hud = HUDClient()
-        self.session_logger = SessionLogger()
+        self.session_logger = SessionLogger(
+            output_dir=os.getenv("WEBPULSE_SESSION_DIR", "sessions")
+        )
         self._send_lock = asyncio.Lock()
         self._model_speaking = False
         self._speech_active = False
         self._last_state_sent = 0.0
         self._last_state_signature = None
-        self._physiology_memory = collections.deque(maxlen=PHYSIOLOGY_MEMORY_SIZE)
-        self._last_memory_append = 0.0
         self._input_text = ""
         self._output_text = ""
         self._variant = os.getenv("WEBPULSE_VARIANT", "unlabeled").upper()
@@ -628,6 +627,7 @@ class GeminiLiveEmotionAgent:
                     "output_transcription_events": 0,
                     "mic_chunks_sent_while_model_speaking": 0,
                     "mic_chunks_suppressed_while_model_speaking": 0,
+                    "redundant_context_updates_suppressed": 0,
                     "mic_dropped_chunks_at_turn_start": self.microphone.dropped_audio_chunks,
                 }
                 await self.hud.update({"transcript": ""})
@@ -694,17 +694,29 @@ class GeminiLiveEmotionAgent:
                     self._interaction_telemetry[
                         "speech_end_context_suppressed_reason"
                     ] = reason
+                else:
+                    # Evidence state did not materially change since the last
+                    # committed snapshot; the redundant speech-end refresh was
+                    # suppressed by the state-delta policy.
+                    self._interaction_telemetry[
+                        "redundant_context_updates_suppressed"
+                    ] = (
+                        self._interaction_telemetry.get(
+                            "redundant_context_updates_suppressed", 0
+                        )
+                        + 1
+                    )
 
     async def _send_background_state(self, ws):
         while True:
             self.current_state.update(await self.state_queue.get())
-            self._remember_current_state()
             now = time.monotonic()
             if self._model_speaking or now - self.microphone.last_speech_at < 1.0:
                 continue
-            # Keep physiology in the local memory buffer while idle. Sending
-            # telemetry as realtimeInput text can itself be interpreted as a
-            # conversational turn and cause unsolicited model speech.
+            # Keep idle physiology local. Sending telemetry as realtimeInput
+            # text can itself be interpreted as a conversational turn and cause
+            # unsolicited model speech. Answer-time context is rebuilt from
+            # current_state at dispatch time, so no rolling memory is needed.
 
     async def _send_latest_context(self, ws, force=False, reason="periodic"):
         now = time.monotonic()
@@ -734,6 +746,12 @@ class GeminiLiveEmotionAgent:
         if not should_send_context(
             context, self._last_state_signature, force=force
         ):
+            self._interaction_telemetry["redundant_context_updates_suppressed"] = (
+                self._interaction_telemetry.get(
+                    "redundant_context_updates_suppressed", 0
+                )
+                + 1
+            )
             return
 
         skill = get_active_skill(skill_name, mode=self._skill_mode)
@@ -828,16 +846,6 @@ class GeminiLiveEmotionAgent:
             "stress_label": fused["stress_label"],
             "roi_count": self.current_state.get("roi_count", 0),
         })
-
-    def _remember_current_state(self):
-        """Append one scored, freshness-checked snapshot to local rolling memory."""
-        now = time.monotonic()
-        if now - self._last_memory_append < STATE_INTERVAL_SECONDS:
-            return
-        fused = self._fused_from_current_state()
-        context = self._build_scored_context(fused)
-        self._physiology_memory.append({"timestamp": time.time(), "scores": context})
-        self._last_memory_append = now
 
     def _latest_memory_context(self):
         # Rebuild at send time so a previously GOOD snapshot cannot remain GOOD
