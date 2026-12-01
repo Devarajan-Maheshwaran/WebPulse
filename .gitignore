@@ -38,3 +38,6 @@ sessions/*.csv
 
 /data
 /temp_toolbox
+# Pilot/smoke/quarantine subdirectories also carry personal transcripts — keep local
+sessions/**/*.json
+sessions/**/*.csv

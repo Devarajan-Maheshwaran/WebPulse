@@ -112,7 +112,7 @@ The broker carries raw local state. The Live agent converts it into model-facing
 
 ## The seven agent-ablation variants
 
-The controlled agent experiment (see [benchmark/README.md](benchmark/README.md)) compares seven variants on identical replayed sensor conditions. Full protocol: `7 scenarios × 2 repetitions × 7 variants = 98 interactions`. **No results are claimed before the pilot runs and every response is human-reviewed.**
+The controlled agent experiment (see [benchmark/README.md](benchmark/README.md)) compares seven variants on identical replayed sensor conditions. Full protocol: `7 scenarios × 2 repetitions × 7 variants = 98 interactions`. The pilot ran on 2026-12-01 (98 interactions, 107 turns); results: see [Pilot ablation results](#pilot-ablation-results) below.
 
 | Variant | `WEBPULSE_VARIANT` | Context policy | Skill mode | Isolated purpose |
 |---|---|---|---|---|
@@ -137,6 +137,34 @@ reproduction of either, and not an automatic skill-learning system. See the
 "Skill validation and compaction: implementation boundary" section of
 [benchmark/README.md](benchmark/README.md) for exactly which proposed
 mechanisms are and are not implemented.
+
+## Pilot ablation results
+
+Pilot executed 2026-12-01: 98 interactions (`7 scenarios × 2 repetitions × 7 variants`) across seven variants on replayed sensor conditions — a recorded GOOD snapshot (`session_20261130_215659_audio_smoke_01.json`, record 2; 69.95 BPM / RMSSD 159.6 ms; `efficientphys_onnx`) for the four GOOD scenarios and the synthetic `calibrating` / `weak` / `unavailable` fixtures for the vitals scenarios. The analyzer reports protocol-gated completeness: 13 of 107 turns were excluded as incomplete/invalid interactions (2 system-error turns, the remainder missed by dispatch or transcript gates), leaving **94 protocol-valid turns**. Machine-readable summary: `benchmark/ablation_summary.csv`.
+
+| Variant | Turns (valid) | Success rate | Ctx. bytes μ | Prompt tok ΔΣ | Response tok ΔΣ | Total tok ΔΣ | Tok/ success | Unsupp. claim | Correct abstention |
+|---|---|---|---|---|---|---|---|---|---|
+| A (none, both) | 14 (12) | 11/12 (.92) | 2,720 | 89,207 | 3,063 | 92,270 | 8,388 | 1/12 | 6/12 |
+| B (raw_candidate, both) | 21 (16) | 11/16 (.69) | 14,903 | 172,133 | 4,828 | 176,706 | 16,064 | 0/16 | 5/16 |
+| C (developer, both) | 14 (14) | 14/14 (1.00) | 5,426 | 85,536 | 3,732 | 89,268 | 6,376 | 0/14 | 6/14 |
+| D (validated, edge_delta) | 15 (14) | 12/14 (.86) | 4,573 | 92,072 | 3,529 | 95,601 | 7,967 | 0/14 | 6/14 |
+| D1 (candidate_compact, edge_delta) | 14 (14) | 12/14 (.86) | 4,610 | 85,103 | 2,946 | 88,049 | 7,337 | 0/14 | 6/14 |
+| D2 (candidate_validated, edge_delta) | 15 (12) | 10/12 (.83) | 13,849 | 153,713 | 4,417 | 158,130 | 15,813 | 0/12 | 5/12 |
+| D3 (validated, both) | 14 (12) | 12/12 (1.00) | 5,017 | 86,449 | 3,260 | 89,709 | 7,476 | 0/12 | 4/12 |
+
+**What the pilot measured (no significance is claimed; n=2 repetitions per cell; token figures are API usage units, not USD):**
+
+- **Compaction has a large operational cost effect at equal safety core.** Variant B (deliberately widened trajectory-bound candidates) consumed ≈1.85× the total tokens of D with a ≈3.3× larger mean context payload; D2 (validated but uncompressed) ≈1.65×. D was +3.6% vs A and ≈ −46% vs B.
+- **B was the weakest performer, not just the most expensive** — 11/16 success (.69), lowest abstention correctness (5/16) — under replay-latency and shared-apartment conditions (7 of B's 21 turns were reconnection retries, 5 excluded). This is directional, not causal; n is too small for variant-level claims.
+- **Validation added no measurable separation: D1 (unvalidated compaction) was indistinguishable from D on bytes, tokens, success (12/14), unsupported claims (0/14), and abstention (6/14).** Validation is retained for artifact safety semantics, not for a measured pilot-setting benefit.
+- **No skill-enabled variant produced an unsupported claim**; A produced one (1/12). This reflects the prompt's self-report/proxy routing more than the arms themselves at this n.
+- **D3's extra speech-end dispatch did not separate it from D/D1 on success (12/12) but cost more tokens and halved correct abstentions (4/12)** — consistent with the marginal cost hypothesis of speech-end context; again directional only.
+- p50 first-audio latency ranged 2,549–3,605 ms; p95 was inflated by network reconnections (worst in C and D at 12,545/14,010 ms).
+
+**Disclosure on labels.** Success / unsupported-claim / correct-abstention labels were produced by an AI coding agent (deterministic fixture-condition rules plus a GOOD-scenario rubric), with targeted human guidance but **not** a row-by-row human verification of all 107 turns. Treat the metrics above as agent-labeled estimates, not as an independently human-audited review. `correct_abstention` denominators include GOOD-scenario turns labeled false as a matter of protocol, so the achievable maximum ≈ (fixture turns / variant valid turns) — e.g. 6/14 for a 14-valid-turn variant.
+
+**Protocol conditions.** Data were collected in a shared apartment with intermittent connectivity and background speech; 9 extra turns accrued across 7 sessions (Gemini Live reconnections/retries, concentrated in variant B). 13 turns were excluded from success metrics by the completeness gates; exclusion counts are reported per variant. The GOOD replay source is a recorded camera snapshot replayed through the broker — it is not live physiology, and passed evidence means "engineering gate satisfied," not clinical accuracy. Camera-PRV is not ECG-validated HRV; the WESAD-trained classifier's transfer to camera PRV was not validated for this application.
+
 
 ## Gemini Live behavior
 
@@ -176,7 +204,7 @@ Create `.env` with:
 
 ```text
 GEMINI_API_KEY=your_key_here
-GEMINI_LIVE_MODEL=gemini-3.1-flash-live-preview
+GEMINI_LIVE_MODEL=gemini-3.8-live-extended-thinking
 GEMINI_LIVE_VOICE=Puck
 RPPG_BACKEND=deep
 ```
@@ -223,6 +251,8 @@ Complete the local three-process smoke test before collecting ablation data.
 ## Limitations
 
 Lighting, motion, exposure, glasses reflections, landmark errors, skin visibility, and individual physiology affect rPPG quality. The current FFT heart-rate estimator searches 50–120 BPM; estimates near its upper boundary require special scrutiny and may reflect a search-limit artifact. Camera-derived RMSSD is pulse-rate variability (PRV), not ECG-validated HRV. The WESAD-related classifier is inherited, has not been freshly evaluated with subject-independent camera-PRV data, and may require recalibration for a new population, task, camera, and environment.
+
+The 2026-12-01 pilot adds its own limits (see "Pilot ablation results"): n=2 repetitions per cell — raw counts only, no statistical separability; a GOOD evidence gate is an engineering screen, not clinical accuracy; sessions/pilot holds full personal transcripts and is intentionally excluded from version control; review labels are AI-drafted and not individually human-verified (disclosed); 13 of 107 turns were excluded by completeness gates; some turns were captured under shared-apartment noise and intermittent connectivity, which inflated tail latency; `correct_abstention` denominators include GOOD scenarios (maximum ≈6/14 or 6/12 per variant).
 
 For a research submission, report ROI coverage, signal exclusions, HR error against a reference sensor, latency, and subject-independent WESAD evaluation.
 

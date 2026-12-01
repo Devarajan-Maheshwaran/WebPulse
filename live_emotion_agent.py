@@ -54,7 +54,7 @@ STATE_INTERVAL_SECONDS = 1.0
 # ends after 300 ms of silence, so speech-end context must be queued before it.
 LOCAL_SPEECH_END_SECONDS = 0.18
 PLAYBACK_ECHO_GUARD_SECONDS = 0.80
-MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
+MODEL_NAME = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live-extended-thinking")
 VOICE_NAME = os.getenv("GEMINI_LIVE_VOICE", "Puck")
 WS_ENDPOINT = (
     "wss://generativelanguage.googleapis.com/ws/"
