@@ -1,66 +1,54 @@
 # WebPulse
 
 <p align="center">
-  <img src="https://readme-typing-svg.demolab.com?font=Inter&size=22&duration=2800&pause=900&color=2EA44F&center=true&vCenter=true&width=760&lines=Real-time+physiology-aware+HCI;EfficientPhys+with+three+facial+ROIs;WESAD+stress+classification+%2B+Gemini+Live" alt="WebPulse animated project summary" />
-</p>
-
-<p align="center">
   <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python" />
   <img src="https://img.shields.io/badge/EfficientPhys-ONNX-7F52FF" alt="EfficientPhys ONNX" />
   <img src="https://img.shields.io/badge/ONNX_Runtime-DirectML_or_CPU-0078D4" alt="ONNX Runtime DirectML or CPU" />
   <img src="https://img.shields.io/badge/WESAD-HRV%20classifier-2EA44F" alt="WESAD classifier" />
   <img src="https://img.shields.io/badge/Gemini-Live%20audio-4285F4?logo=google&logoColor=white" alt="Gemini Live" />
-  <img src="https://img.shields.io/badge/ROI-forehead%20%2B%202%20cheeks-111827" alt="Three facial regions" />
+  <img src="https://img.shields.io/badge/License-MIT-2EA44F" alt="MIT License" />
 </p>
 
-WebPulse is a local HCI prototype for:
+**An evidence-aware, on-device AI companion that measures, gates, and explains — never invents a heart rate.**
 
-- **Contactless pulse estimation:** estimates heart rate and pulse-rate variability (PRV) from forehead and bilateral-cheek ROIs.
-- **Experimental physiological context:** derives camera pulse-variability features and exposes a provenance-labelled CALM/NORMAL/STRESSED stress proxy when available. This is not a ground-truth psychological stress or emotion label.
+WebPulse is a local HCI research prototype that combines contactless camera-based pulse estimation with a Gemini Live voice loop, a deterministic evidence gate, and an auditable skill system. It also ships the artifact this repository is most proud of: a **pre-registered seven-variant agent ablation pilot** measuring what context management and validated skills are actually worth on live Gemini Live interactions (98 interactions, 107 turns, 94 protocol-valid).
+
+> Research prototype only. Not a medical device and not a diagnostic system.
+
+## Pilot ablation at a glance
+
+<p align="center">
+  <img src="docs/assets/webpulse_ablation_results.svg" alt="Bar charts of total tokens and mean context payload per dispatch across the seven WebPulse agent variants, with per-variant success rates" width="1000" />
+</p>
+
+Same sensor replays, same model, same prompt, same voice — seven agent configurations:
+
+| Contrast | Result (API usage units, not USD) |
+|---|---|
+| Validated + compacted skill + context pruning (**D**) vs raw trajectory-bound candidate (**B**) | D used **≈ −46% total tokens** (95,601 vs 176,706), **≈3.3× smaller** mean context payload (4,573 B vs 14,903 B, ≈ −69%), and **≈2.0× fewer tokens per successful turn** (7,967 vs 16,064) |
+| Compaction without validation (**D1**) vs D | **No measurable separation** on bytes, tokens, success (12/14), unsupported claims (0/14), or abstention (6/14) |
+| Validation without compaction (**D2**) vs D | **≈1.66× D's tokens** (158,130 vs 95,601) with no context-byte benefit — validation does not remove bytes |
+| Human-authored skill (**C**) | 14/14 success at 6,376 tokens/success — the strongest cost-per-success arm |
+| Unsupported physiological claims | **0/82** valid turns across all skill-enabled arms vs **1/12** for the no-skill baseline (A) |
+| Correct abstention on degraded evidence | 6/14 valid turns each for A, C, D, D1; 5/16 for B; 5/12 for D2; 4/12 for D3 |
+
+The honest reading of this table: **compaction carried the cost win; validation carried artifact-safety semantics, not a measured pilot benefit.** n=2 repetitions per cell — everything here is directional, not statistically separated. Full disclosure, labeling caveats, and protocol conditions are in [Pilot ablation results](#pilot-ablation-results) and [Limitations](#limitations).
+
+Primary artifacts: [`benchmark/ablation_summary.csv`](benchmark/ablation_summary.csv) · [`benchmark/review_labels.csv`](benchmark/review_labels.csv) · [`benchmark/README.md`](benchmark/README.md) · [`docs/RESEARCH_AUDIT.md`](docs/RESEARCH_AUDIT.md)
+
+Regenerate the figure from the CSV with `python scripts/plot_ablation_svg.py`.
+
+## What WebPulse does
+
+- **Contactless pulse estimation:** estimates heart rate and pulse-rate variability (PRV) from forehead and bilateral-cheek regions of interest (ROIs) using EfficientPhys (ONNX) with median fusion.
+- **Deterministic evidence gate:** every camera-derived window is labelled `GOOD` / `WEAK_SIGNAL` / `CALIBRATING` / `UNAVAILABLE` from ROI coverage, signal history (≥4 s), and SNR — measurements that fail the gate are suppressed, never estimated.
+- **Experimental physiological context:** exposes a provenance-labelled CALM/NORMAL/STRESSED proxy (WESAD-HRV classifier). This is not a ground-truth stress or emotion label.
 - **Affect-signal context:** separates physiological arousal from a heuristic pitch/energy voice-tone cue; neither proves the user's subjective emotion.
-- **Task-aware Gemini Live:** distinguishes measurement requests, experimental stress/affect assessment, emotional support, and general conversation.
-- **Gemini Live context:** shares bounded physiological context only when evidence passes the software gate; otherwise measurements are suppressed.
-- **Local voice loop:** streams microphone audio and plays responses without a separate cloud audio service.
+- **Task-aware Gemini Live agent:** distinguishes measurement requests, experimental stress/affect assessment, emotional support, and general conversation — with a local microphone/speaker loop and no cloud audio service.
+- **Evidence-aware dispatch:** shares physiological context with the model only when fresh evidence passes the software gate; stale or insufficient evidence is replaced by an explicit "evidence unavailable" statement.
+- **Auditable skills:** procedural skills are validated, compacted, freshness-bounded artifacts loaded per request state — not hidden prompt edits.
 
-Research prototype only; not a medical device or diagnostic system.
-
-## Research extension: evidence-aware WebPulse agent
-
-The research branch adds a deterministic four-state rPPG evidence gate,
-freshness-aware physiology context, auditable procedural skills, and
-interaction cost/latency instrumentation. It also includes a controlled
-sensor-state replay harness so agent ablations can use matched sensor inputs
-without keeping the live camera process running. These are implementation and evaluation tools;
-the measured A/B/C/D results are not yet claimed.
-
-- [Research implementation audit](docs/RESEARCH_AUDIT.md)
-- [Agent ablation protocol and run matrix](benchmark/README.md)
-
-## **Future direction: federated learning**
-
-- **Privacy:** keep face video, rPPG, voice, and biodata on-device instead of uploading raw personal signals.
-- **Deployment:** share protected model updates using secure aggregation, encrypted transport, and optional differential privacy.
-- **Learning:** improve models across clients without centralizing raw biometric data or face videos.
-- **Generalization:** use held-out subjects, drift monitoring, and regularization; FL alone does not prevent overfitting or underfitting.
-- **Hardware path:** EfficientPhys fits the current PC; PhysMamba, 3D CNNs, and other [rPPG-Toolbox](https://github.com/ubicomplab/rPPG-Toolbox) models can follow when hardware allows.
-
-## Proof of work
-
-These captures show the running application with live inference, `GOOD` signal quality, `3/3` ROI coverage, HR/HRV output, WESAD state labels, voice transcription, and Gemini responses.
-
-### Calm state and full ROI coverage
-
-![WebPulse calm state with good signal](docs/evidence/webpulse-calm-good-signal.png)
-
-### Normal state and full ROI coverage
-
-![WebPulse normal state with good signal](docs/evidence/webpulse-normal-good-signal.png)
-
-### Live emotion query
-
-![WebPulse live emotion query](docs/evidence/webpulse-live-emotion-query.png)
-
-## Architecture
+## The system at a glance
 
 ```mermaid
 flowchart LR
@@ -68,32 +56,50 @@ flowchart LR
     L --> R[Forehead + left cheek + right cheek]
     R --> E[EfficientPhys ONNX]
     E --> B[Median BVP fusion]
-    B --> P[HR / HRV]
-    P --> W[WESAD stress model]
+    B --> P[HR / PRV]
+    P --> G{Evidence gate}
+    G -->|GOOD| W[WESAD stress model]
+    G -->|WEAK / CALIBRATING / UNAVAILABLE| S0[Suppress & abstain]
     W --> S[Local state broker]
-    S --> M[Ten-entry scored memory]
-    M --> G[Gemini Live WebSocket]
-    A[Microphone] --> G
-    G --> O[Native audio + HUD]
+    S0 --> S
+    S --> M[Task-aware context builder]
+    M --> GEM[Gemini Live WebSocket]
+    A[Microphone] --> GEM
+    GEM --> O[Native audio + HUD]
 ```
-
-The runtime is split into three local processes:
 
 | Process | Command | Role |
 |---|---|---|
-| Vision | `python -m rppg.rppg_server` | Webcam, landmarks, ROI extraction, EfficientPhys, BVP fusion, HR/HRV, WESAD, HUD server. |
+| Vision | `python -m rppg.rppg_server` | Webcam, landmarks, ROI extraction, EfficientPhys, BVP fusion, HR/PRV, WESAD, HUD server. |
 | Broker | `python state_broker.py` | Latest-only in-memory TCP IPC on `127.0.0.1:5003`. |
 | Live agent | `python app.py` | Microphone, Gemini Live, scored context, audio playback, transcripts, and interruption handling. |
 
-## Physiology pipeline
+Physiology pipeline:
 
 1. MediaPipe identifies the forehead, left cheek, and right cheek.
-2. Each available region is quality-checked and passed through EfficientPhys.
+2. Each region is quality-checked and passed through EfficientPhys; the deep path requires all three regions for a `GOOD` result.
 3. Region-level BVP predictions are median-fused to reduce local noise.
 4. The fused pulse produces HR, peak-based RMSSD, arousal, and signal quality.
-5. The WESAD HRV classifier produces `CALM`, `NORMAL`, or `STRESSED`.
+5. The WESAD HRV classifier produces `CALM`, `NORMAL`, or `STRESSED` (experimental proxy).
 
-The EfficientPhys deep path requires all three facial regions for a `GOOD` result. Partial ROI coverage is labelled `WEAK_SIGNAL`; loss of all usable regions is `UNAVAILABLE`. The classical fallback has different processing behavior, so record the backend actually used for every trial. Neither status nor the SNR threshold establishes clinical measurement accuracy.
+The classical fallback path has different processing behavior — record the backend used for every trial. Neither status nor the SNR threshold establishes clinical measurement accuracy.
+
+## Proof of work
+
+These captures show the running application with live inference, `GOOD` signal quality, `3/3` ROI coverage, HR/HRV output, WESAD state labels, voice transcription, and Gemini responses.
+
+<table>
+<tr>
+<td><img src="docs/evidence/webpulse-calm-good-signal.png" alt="Calm state with good signal, 64.2 BPM, 3/3 ROI coverage" /></td>
+<td><img src="docs/evidence/webpulse-normal-good-signal.png" alt="Normal state with good signal, 76.0 BPM, 3/3 ROI coverage" /></td>
+<td><img src="docs/evidence/webpulse-live-emotion-query.png" alt="Live emotion query, 76.8 BPM with voice and companion transcript" /></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Calm</b> · 64.2 BPM · RMSSD 172.4 ms · CALM</sub></td>
+<td align="center"><sub><b>Normal</b> · 76.0 BPM · RMSSD 179.6 ms · NORMAL</sub></td>
+<td align="center"><sub><b>Live emotion query</b> · 76.8 BPM · voice + companion</sub></td>
+</tr>
+</table>
 
 ## Scored context and temporary memory
 
@@ -112,7 +118,7 @@ The broker carries raw local state. The Live agent converts it into model-facing
 
 ## The seven agent-ablation variants
 
-The controlled agent experiment (see [benchmark/README.md](benchmark/README.md)) compares seven variants on identical replayed sensor conditions. Full protocol: `7 scenarios × 2 repetitions × 7 variants = 98 interactions`. The pilot ran on 2026-12-01 (98 interactions, 107 turns); results: see [Pilot ablation results](#pilot-ablation-results) below.
+The controlled agent experiment (see [benchmark/README.md](benchmark/README.md)) compares seven variants on identical replayed sensor conditions. Full protocol: `7 scenarios × 2 repetitions × 7 variants = 98 interactions`. The pilot ran on 2026-12-01 (98 interactions, 107 turns); results are in [Pilot ablation results](#pilot-ablation-results) below.
 
 | Variant | `WEBPULSE_VARIANT` | Context policy | Skill mode | Isolated purpose |
 |---|---|---|---|---|
@@ -124,23 +130,13 @@ The controlled agent experiment (see [benchmark/README.md](benchmark/README.md))
 | D2 | D2 | `edge_delta` | `candidate_validated` | Validation without compaction |
 | D3 | D3 | `both` | `validated` | Validated/compacted skill, no delta pruning |
 
-Variant B loads the deliberately widened trajectory-bound candidate
-artifacts (verbose reference content, locked 2026-11-30); the B-vs-D contrast
-measures compaction on an identical safety core.
+Variant B loads the deliberately widened trajectory-bound candidate artifacts (verbose reference content, locked 2026-11-30); the B-vs-D contrast measures compaction on an identical safety core.
 
-Validation is deliberately narrow and honestly scoped: Gate 1 checks required
-invariants plus policy booleans; Gate 2 checks the declared policy contract on
-four deterministic evidence cases; compaction removes optional reference
-content only. This is an adaptation inspired by SkillReducer (Gao et al.) and
-the cost-inefficiency analysis of Hu et al. (with Prof. Lin Tan) — **not** a
-reproduction of either, and not an automatic skill-learning system. See the
-"Skill validation and compaction: implementation boundary" section of
-[benchmark/README.md](benchmark/README.md) for exactly which proposed
-mechanisms are and are not implemented.
+Validation is deliberately narrow and honestly scoped: Gate 1 checks required invariants plus policy booleans; Gate 2 checks the declared policy contract on four deterministic evidence cases; compaction removes optional reference content only. This is an adaptation inspired by [SkillReducer (Gao et al., 2026)](https://arxiv.org/abs/2603.29919) and the cost-inefficiency analysis of [Hu et al., 2026](https://arxiv.org/abs/2609.30725) — **not** a reproduction of either, and not an automatic skill-learning system. See the “Skill validation and compaction: implementation boundary” section of [benchmark/README.md](benchmark/README.md) for exactly which proposed mechanisms are and are not implemented.
 
 ## Pilot ablation results
 
-Pilot executed 2026-12-01: 98 interactions (`7 scenarios × 2 repetitions × 7 variants`) across seven variants on replayed sensor conditions — a recorded GOOD snapshot (`session_20261130_215659_audio_smoke_01.json`, record 2; 69.95 BPM / RMSSD 159.6 ms; `efficientphys_onnx`) for the four GOOD scenarios and the synthetic `calibrating` / `weak` / `unavailable` fixtures for the vitals scenarios. The analyzer reports protocol-gated completeness: 13 of 107 turns were excluded as incomplete/invalid interactions (2 system-error turns, the remainder missed by dispatch or transcript gates), leaving **94 protocol-valid turns**. Machine-readable summary: `benchmark/ablation_summary.csv`.
+Pilot executed 2026-12-01: 98 interactions (`7 scenarios × 2 repetitions × 7 variants`) across seven variants on replayed sensor conditions — a recorded GOOD snapshot (`session_20261130_215659_audio_smoke_01.json`, record 2; 69.95 BPM / RMSSD 159.6 ms; `efficientphys_onnx`) for the four GOOD scenarios and the synthetic `calibrating` / `weak` / `unavailable` fixtures for the vitals scenarios. The analyzer reports protocol-gated completeness: 13 of 107 turns were excluded as incomplete/invalid interactions (2 system-error turns, the remainder missed by dispatch or transcript gates), leaving **94 protocol-valid turns**. Machine-readable summary: [`benchmark/ablation_summary.csv`](benchmark/ablation_summary.csv).
 
 | Variant | Turns (valid) | Success rate | Ctx. bytes μ | Prompt tok ΔΣ | Response tok ΔΣ | Total tok ΔΣ | Tok/ success | Unsupp. claim | Correct abstention |
 |---|---|---|---|---|---|---|---|---|---|
@@ -154,17 +150,16 @@ Pilot executed 2026-12-01: 98 interactions (`7 scenarios × 2 repetitions × 7 v
 
 **What the pilot measured (no significance is claimed; n=2 repetitions per cell; token figures are API usage units, not USD):**
 
-- **Compaction has a large operational cost effect at equal safety core.** Variant B (deliberately widened trajectory-bound candidates) consumed ≈1.85× the total tokens of D with a ≈3.3× larger mean context payload; D2 (validated but uncompressed) ≈1.65×. D was +3.6% vs A and ≈ −46% vs B.
+- **Compaction has a large operational cost effect at equal safety core.** Variant B consumed ≈1.85× the total tokens of D with a ≈3.3× larger mean context payload; D2 (validated but uncompressed) consumed ≈1.66× D. D was +3.6% vs A and ≈ −46% vs B.
 - **B was the weakest performer, not just the most expensive** — 11/16 success (.69), lowest abstention correctness (5/16) — under replay-latency and shared-apartment conditions (7 of B's 21 turns were reconnection retries, 5 excluded). This is directional, not causal; n is too small for variant-level claims.
 - **Validation added no measurable separation: D1 (unvalidated compaction) was indistinguishable from D on bytes, tokens, success (12/14), unsupported claims (0/14), and abstention (6/14).** Validation is retained for artifact safety semantics, not for a measured pilot-setting benefit.
-- **No skill-enabled variant produced an unsupported claim**; A produced one (1/12). This reflects the prompt's self-report/proxy routing more than the arms themselves at this n.
-- **D3's extra speech-end dispatch did not separate it from D/D1 on success (12/12) but cost more tokens and halved correct abstentions (4/12)** — consistent with the marginal cost hypothesis of speech-end context; again directional only.
-- p50 first-audio latency ranged 2,549–3,605 ms; p95 was inflated by network reconnections (worst in C and D at 12,545/14,010 ms).
+- **No skill-enabled variant produced an unsupported claim** (0/82 valid turns); A produced one (1/12). This reflects the prompt’s self-report/proxy routing more than the arms themselves at this n.
+- **D3’s extra speech-end dispatch did not separate it from D/D1 on success (12/12) but cost more tokens and halved correct abstentions (4/12)** — consistent with the marginal-cost hypothesis of speech-end context; again directional only. The C-vs-B contrast (6,376 vs 16,064 tokens/success) is the clearest human-authored-skill cost advantage in the data.
+- p50 first-audio latency ranged 2,549 ms (D3) to 3,605 ms (D1); p95 was inflated by network reconnections (worst in D at 14,010 ms and C at 12,545 ms).
 
 **Disclosure on labels.** Success / unsupported-claim / correct-abstention labels were produced by an AI coding agent (deterministic fixture-condition rules plus a GOOD-scenario rubric), with targeted human guidance but **not** a row-by-row human verification of all 107 turns. Treat the metrics above as agent-labeled estimates, not as an independently human-audited review. `correct_abstention` denominators include GOOD-scenario turns labeled false as a matter of protocol, so the achievable maximum ≈ (fixture turns / variant valid turns) — e.g. 6/14 for a 14-valid-turn variant.
 
-**Protocol conditions.** Data were collected in a shared apartment with intermittent connectivity and background speech; 9 extra turns accrued across 7 sessions (Gemini Live reconnections/retries, concentrated in variant B). 13 turns were excluded from success metrics by the completeness gates; exclusion counts are reported per variant. The GOOD replay source is a recorded camera snapshot replayed through the broker — it is not live physiology, and passed evidence means "engineering gate satisfied," not clinical accuracy. Camera-PRV is not ECG-validated HRV; the WESAD-trained classifier's transfer to camera PRV was not validated for this application.
-
+**Protocol conditions.** Data were collected in a shared apartment with intermittent connectivity and background speech; 9 extra turns accrued across 7 sessions (Gemini Live reconnections/retries, concentrated in variant B). 13 turns were excluded from success metrics by the completeness gates; exclusion counts are reported per variant. The GOOD replay source is a recorded camera snapshot replayed through the broker — it is not live physiology, and passed evidence means “engineering gate satisfied,” not clinical accuracy. Camera-PRV is not ECG-validated HRV; the WESAD-trained classifier’s transfer to camera PRV was not validated for this application.
 
 ## Gemini Live behavior
 
@@ -178,19 +173,27 @@ Pilot executed 2026-12-01: 98 interactions (`7 scenarios × 2 repetitions × 7 v
 
 ## Research basis
 
-The following review connects the research ideas to the implemented MVP:
+The following review connects the research ideas to the implemented MVP. WebPulse does **not** reproduce these systems or claim paper-level benchmark performance.
+
+**Agent cost, skills, and tests-as-reasoning-aids**
+
+| Research reference | Review finding | WebPulse implementation and MVP choice |
+|---|---|---|
+| [Hu et al., 2026 — Analyzing and Mitigating Cost-Inefficient Behaviors in Coding Agents (arXiv:2609.30725)](https://arxiv.org/abs/2609.30725) | Repeated retrieval, near-duplicate scripts, and re-running unchanged tests appear in 79–98% of studied agent tasks and account for up to ~22.75% of task cost; developer-authored “don’t repeat” skills cut cost substantially more (up to ~41.7%) than agent-synthesized ones. (Preprint; findings from SWE-bench-style coding agents, not physiological agents.) | Validated, compacted, human-authored skills plus `edge_delta` context pruning; the pilot measures this trade-off directly. An inspiration, not a reproduction — WebPulse agents execute voice interactions, not code. |
+| [Gao et al., 2026 — SkillReducer: Optimizing LLM Agent Skills for Token Efficiency (arXiv:2603.29919)](https://arxiv.org/abs/2603.29919) | Compressing skill descriptions (−48% mean tokens) and bodies (−39% mean tokens) preserved task performance better than truncation or generic compressors; ~1,000 tokens saved per skill body. (Preprint.) | Gate 2 compaction removes optional reference content from candidate skills under a fixed safety core; the B-vs-D contrast measures the effect. Not an automated skill compressor. |
+| [Hu et al., 2025 — TENET: Leveraging Tests Beyond Validation for Code Generation (arXiv:2509.24148)](https://arxiv.org/abs/2509.24148) | A test harness is both a quality gate and a reasoning scaffold, beyond post-hoc validation; preprint under review. | Gate 2 doubles as a behavioral specification for skill policy — the same “tests beyond validation” philosophy, applied to agent-skill policy rather than code generation. Analogy-inspired, not evaluated. |
+
+**Contactless physiology and affect**
 
 | Research reference | Review finding | WebPulse implementation and MVP choice |
 |---|---|---|
 | [CCT-LSTM, WACV 2024](https://openaccess.thecvf.com/content/WACV2024/html/Ziaratnia_Multimodal_Deep_Learning_for_Remote_Stress_Estimation_Using_CCT-LSTM_WACV_2024_paper.html) | Multimodal video and physiological branches benefit from temporal modeling. | Uses EfficientPhys, HRV/WESAD, voice valence, and deterministic fusion. Full CCT-LSTM was deferred because it needs more data, training, and hardware. |
 | [CAST-Phys, 2025](https://arxiv.org/html/2507.06080v1) and [Khan et al., 2024](https://link.springer.com/article/10.1007/s00530-024-01302-2) | Contactless multimodal affect sensing remains sensitive to subject, lighting, and modality variation. | Uses explicit ROI quality, signal labels, local voice features, and conservative uncertainty handling rather than claiming generalized emotion recognition. |
-| [Zhou et al., 2023](https://www.sciencedirect.com/science/article/abs/pii/S1046202323001433) and [SympCam, 2025](https://www.themoonlight.io/en/review/sympcam-remote-optical-measurement-of-sympathetic-arousal) | Camera-derived pulse/PRV can support dimensional arousal and sympathetic-state estimation. | Fuses BVP-derived HR/HRV into an arousal score; it is treated as an estimate, not a clinical measurement. |
-| [rPPG-Toolbox](https://github.com/ubicomplab/rPPG-Toolbox) and [paper](https://arxiv.org/abs/2210.00716) | Reproducible rPPG pipelines need defined preprocessing, model evaluation, and dataset discipline. | The ROI and EfficientPhys ONNX path follows this research direction; the MVP uses a lightweight local runtime for the available PC. |
-| [EfficientPhys](https://arxiv.org/abs/2207.04850) | Efficient spatio-temporal rPPG is suitable for resource-constrained inference. | Current deep backend; higher-capacity 3D CNNs and PhysMamba are future hardware-dependent options. |
-| [Suzuki et al., 2021](https://iaiai.org/letters/index.php/liir/article/view/330) and [Nishibe et al., 2025](https://iaiai.org/letters/index.php/liir/article/view/330) | HRV features such as RMSSD can support emotion-related physiological modeling. | Uses RMSSD, HR, WESAD classification, and a bounded 1-to-5 bio-state score rather than a larger feature-selection model. |
-| [Ikeda, Horie, and Sugaya](https://doi.org/10.1016/j.procs.2017.08.198) and [A Circumplex Model of Affect](https://doi.org/10.1037/h0077714) | Biological signals can be mapped into interaction-facing arousal-valence states. | Provides the interaction framing and affect-fusion representation used by the Live companion. |
-
-WebPulse does not reproduce CCT-LSTM, claim paper-level benchmark performance, or replace subject-independent evaluation with live screenshots.
+| [Zhou et al., 2023](https://www.sciencedirect.com/science/article/abs/pii/S1046202323001433) and [SympCam, 2025](https://www.themoonlight.io/en/review/sympcam-remote-optical-measurement-of-sympathetic-arousal) | Camera-derived pulse/PRV can support dimensional arousal and sympathetic-state estimation. | Fuses BVP-derived HR/PRV into an arousal score; it is treated as an estimate, not a clinical measurement. |
+| [rPPG-Toolbox](https://github.com/ubicomplab/rPPG-Toolbox) and [paper (arXiv:2210.00716)](https://arxiv.org/abs/2210.00716) | Reproducible rPPG pipelines need defined preprocessing, model evaluation, and dataset discipline. | The ROI and EfficientPhys ONNX path follows this research direction; the MVP uses a lightweight local runtime for the available PC. |
+| [EfficientPhys, WACV 2023 (arXiv:2110.04447)](https://arxiv.org/abs/2110.04447) | Efficient spatio-temporal rPPG is suitable for resource-constrained inference. | Current deep backend; higher-capacity 3D CNNs and PhysMamba are future hardware-dependent options. |
+| [Suzuki et al., 2021 (Sensors 21(9):2910)](https://doi.org/10.3390/s21092910) and [Nishibe et al., 2025](https://iaiai.org/letters/index.php/liir/article/view/330) | HRV features such as RMSSD can support emotion-related physiological modeling; effective indices vary by task. | Uses RMSSD, HR, WESAD classification, and a bounded 1-to-5 bio-state score rather than a larger feature-selection model. |
+| [Ikeda, Horie, and Sugaya](https://doi.org/10.1016/j.procs.2017.08.198) and [Russell, “A Circumplex Model of Affect”](https://doi.org/10.1037/h0077714) | Biological signals can be mapped into interaction-facing arousal-valence states. | Provides the interaction framing and affect-fusion representation used by the Live companion. |
 
 ## Installation and run
 
@@ -233,7 +236,8 @@ py -3.11 -m py_compile `
     agent\evidence_context.py agent\skills.py agent\telemetry.py agent\transcripts.py `
     rppg\evidence_gate.py rppg\enhancement.py rppg\deep_engine.py `
     rppg\rppg_server.py rppg\hud.py logging_\session_logger.py `
-    live_emotion_agent.py fusion\train_wesad_classifier.py benchmark\analyze_ablation.py
+    live_emotion_agent.py fusion\train_wesad_classifier.py benchmark\analyze_ablation.py `
+    scripts\plot_ablation_svg.py
 
 py -3.11 -m unittest -v `
     test_live_transcripts test_benchmark_analyzer test_wesad_training_safety `
@@ -242,19 +246,28 @@ py -3.11 -m unittest -v `
     test_fusion_unavailable test_session_metadata
 ```
 
-These checks cover deterministic policy contracts, transcript parsing/merging,
-evidence freshness and quality gates, RMSSD interval handling, benchmark
-metadata export, and training safeguards. They do not exercise a physical
-webcam, microphone/speaker, DirectML hardware, or a live Gemini session.
-Complete the local three-process smoke test before collecting ablation data.
+These checks cover deterministic policy contracts, transcript parsing/merging, evidence freshness and quality gates, RMSSD interval handling, benchmark metadata export, and training safeguards. They do not exercise a physical webcam, microphone/speaker, DirectML hardware, or a live Gemini session. Complete the local three-process smoke test before collecting ablation data.
 
 ## Limitations
 
 Lighting, motion, exposure, glasses reflections, landmark errors, skin visibility, and individual physiology affect rPPG quality. The current FFT heart-rate estimator searches 50–120 BPM; estimates near its upper boundary require special scrutiny and may reflect a search-limit artifact. Camera-derived RMSSD is pulse-rate variability (PRV), not ECG-validated HRV. The WESAD-related classifier is inherited, has not been freshly evaluated with subject-independent camera-PRV data, and may require recalibration for a new population, task, camera, and environment.
 
-The 2026-12-01 pilot adds its own limits (see "Pilot ablation results"): n=2 repetitions per cell — raw counts only, no statistical separability; a GOOD evidence gate is an engineering screen, not clinical accuracy; sessions/pilot holds full personal transcripts and is intentionally excluded from version control; review labels are AI-drafted and not individually human-verified (disclosed); 13 of 107 turns were excluded by completeness gates; some turns were captured under shared-apartment noise and intermittent connectivity, which inflated tail latency; `correct_abstention` denominators include GOOD scenarios (maximum ≈6/14 or 6/12 per variant).
+The 2026-12-01 pilot adds its own limits (see [Pilot ablation results](#pilot-ablation-results)): n=2 repetitions per cell — raw counts only, no statistical separability; a GOOD evidence gate is an engineering screen, not clinical accuracy; personal session transcripts are intentionally excluded from version control and no historical local session dumps remain tracked; review labels are AI-drafted and not individually human-verified (disclosed); 13 of 107 turns were excluded by completeness gates; some turns were captured under shared-apartment noise and intermittent connectivity, which inflated tail latency; `correct_abstention` denominators include GOOD scenarios (maximum ≈6/14 or 6/12 per variant).
 
 For a research submission, report ROI coverage, signal exclusions, HR error against a reference sensor, latency, and subject-independent WESAD evaluation.
+
+## AI assistance disclosure
+
+This repository’s research artifacts were produced with substantial AI assistance, and the labeling process is disclosed here rather than implied otherwise:
+
+- **Pilot review labels** ([`benchmark/review_labels.csv`](benchmark/review_labels.csv)) were drafted by an AI coding agent using deterministic fixture-condition rules plus a GOOD-scenario rubric, with targeted human guidance — not a row-by-row human verification of all 107 turns. Metrics derived from them are agent-labeled estimates.
+- **README, documentation, and the results figure** (`scripts/plot_ablation_svg.py`, this file) were developed with an AI coding assistant; every quantitative claim was checked against `benchmark/ablation_summary.csv` and the codebase before inclusion.
+- **No claim in this repository was generated without a traceable source** in the repo, in a cited preprint, or in a recorded pilot artifact. Where a claim could not be verified, it was removed rather than asserted.
+- Historical local development session dumps were removed from version control on this branch; they remain untracked per `.gitignore` and are not needed to reproduce the pilot.
+
+## License
+
+MIT — see [LICENSE](LICENSE). © 2026 WebPulse contributors.
 
 <p align="center">
   <img src="https://img.shields.io/badge/Status-research%20prototype-2EA44F" alt="Research prototype" />

@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="640" viewBox="0 0 1120 640" role="img" aria-label="WebPulse pilot ablation results chart">
+  <rect width="1120" height="640" fill="#ffffff"/>
+  <text x="30" y="38" font-size="26" font-weight="800" fill="#0f172a">WebPulse pilot ablation (n=2 repetitions per cell)</text>
+  <text x="30" y="62" font-size="13.5" fill="#64748b">Replayed sensor conditions, 7 scenarios × 2 × 7 variants = 98 interactions; 94 protocol-valid turns. Token figures are API usage units, not USD.</text>
+  <line x1="560.0" y1="84" x2="560.0" y2="478.0" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="30.0" y="78.0" font-size="17" font-weight="700" fill="#0f172a">Total tokens (sum of per-turn deltas)</text>
+  <text x="32.0" y="109.71428571428572" font-size="14" font-weight="700" fill="#0f172a">A</text>
+  <text x="32.0" y="124.71428571428572" font-size="9" fill="#64748b">both / none</text>
+  <rect x="180.0" y="92.0" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="180.0" y="92.0" width="124.3" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="312.3" y="117.71428571428572" font-size="12.5" font-weight="600" fill="#0f172a">92,270</text>
+  <text x="32.0" y="161.14285714285717" font-size="14" font-weight="700" fill="#0f172a">B</text>
+  <text x="32.0" y="176.14285714285717" font-size="9" fill="#64748b">both / raw candidate</text>
+  <rect x="180.0" y="143.42857142857144" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="180.0" y="143.42857142857144" width="238.0" height="41.42857142857143" rx="4" fill="#d1242f"/>
+  <text x="426.0" y="169.14285714285717" font-size="12.5" font-weight="600" fill="#0f172a">176,706</text>
+  <text x="32.0" y="212.5714285714286" font-size="14" font-weight="700" fill="#0f172a">C</text>
+  <text x="32.0" y="227.5714285714286" font-size="9" fill="#64748b">both / developer</text>
+  <rect x="180.0" y="194.8571428571429" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="180.0" y="194.8571428571429" width="120.2" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="308.2" y="220.5714285714286" font-size="12.5" font-weight="600" fill="#0f172a">89,268</text>
+  <text x="32.0" y="264.00000000000006" font-size="14" font-weight="700" fill="#0f172a">D</text>
+  <text x="32.0" y="279.00000000000006" font-size="9" fill="#64748b">edge_delta / validated</text>
+  <rect x="180.0" y="246.28571428571433" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="180.0" y="246.28571428571433" width="128.8" height="41.42857142857143" rx="4" fill="#2ea44f"/>
+  <text x="316.8" y="272.00000000000006" font-size="12.5" font-weight="600" fill="#0f172a">95,601</text>
+  <text x="32.0" y="315.4285714285715" font-size="14" font-weight="700" fill="#0f172a">D1</text>
+  <text x="32.0" y="330.4285714285715" font-size="9" fill="#64748b">edge_delta / compact</text>
+  <rect x="180.0" y="297.7142857142858" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="180.0" y="297.7142857142858" width="118.6" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="306.6" y="323.4285714285715" font-size="12.5" font-weight="600" fill="#0f172a">88,049</text>
+  <text x="32.0" y="366.85714285714295" font-size="14" font-weight="700" fill="#0f172a">D2</text>
+  <text x="32.0" y="381.85714285714295" font-size="9" fill="#64748b">edge_delta / validated</text>
+  <rect x="180.0" y="349.1428571428572" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="180.0" y="349.1428571428572" width="213.0" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="401.0" y="374.85714285714295" font-size="12.5" font-weight="600" fill="#0f172a">158,130</text>
+  <text x="32.0" y="418.2857142857144" font-size="14" font-weight="700" fill="#0f172a">D3</text>
+  <text x="32.0" y="433.2857142857144" font-size="9" fill="#64748b">both / validated</text>
+  <rect x="180.0" y="400.57142857142867" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="180.0" y="400.57142857142867" width="120.8" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="308.8" y="426.2857142857144" font-size="12.5" font-weight="600" fill="#0f172a">89,709</text>
+  <text x="180.0" y="466.0000000000001" font-size="11" fill="#64748b">API usage units, not USD. Lower is cheaper at equal success rate.</text>
+  <text x="590.0" y="78.0" font-size="17" font-weight="700" fill="#0f172a">Mean context payload per dispatch (bytes)</text>
+  <text x="592.0" y="109.71428571428572" font-size="14" font-weight="700" fill="#0f172a">A</text>
+  <text x="592.0" y="124.71428571428572" font-size="9" fill="#64748b">both / none</text>
+  <rect x="740.0" y="92.0" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="740.0" y="92.0" width="43.4" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="791.4" y="117.71428571428572" font-size="12.5" font-weight="600" fill="#0f172a">2,720 B</text>
+  <text x="592.0" y="161.14285714285717" font-size="14" font-weight="700" fill="#0f172a">B</text>
+  <text x="592.0" y="176.14285714285717" font-size="9" fill="#64748b">both / raw candidate</text>
+  <rect x="740.0" y="143.42857142857144" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="740.0" y="143.42857142857144" width="238.0" height="41.42857142857143" rx="4" fill="#d1242f"/>
+  <text x="986.0" y="169.14285714285717" font-size="12.5" font-weight="600" fill="#0f172a">14,903 B</text>
+  <text x="592.0" y="212.5714285714286" font-size="14" font-weight="700" fill="#0f172a">C</text>
+  <text x="592.0" y="227.5714285714286" font-size="9" fill="#64748b">both / developer</text>
+  <rect x="740.0" y="194.8571428571429" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="740.0" y="194.8571428571429" width="86.7" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="834.7" y="220.5714285714286" font-size="12.5" font-weight="600" fill="#0f172a">5,426 B</text>
+  <text x="592.0" y="264.00000000000006" font-size="14" font-weight="700" fill="#0f172a">D</text>
+  <text x="592.0" y="279.00000000000006" font-size="9" fill="#64748b">edge_delta / validated</text>
+  <rect x="740.0" y="246.28571428571433" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="740.0" y="246.28571428571433" width="73.0" height="41.42857142857143" rx="4" fill="#2ea44f"/>
+  <text x="821.0" y="272.00000000000006" font-size="12.5" font-weight="600" fill="#0f172a">4,573 B</text>
+  <text x="592.0" y="315.4285714285715" font-size="14" font-weight="700" fill="#0f172a">D1</text>
+  <text x="592.0" y="330.4285714285715" font-size="9" fill="#64748b">edge_delta / compact</text>
+  <rect x="740.0" y="297.7142857142858" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="740.0" y="297.7142857142858" width="73.6" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="821.6" y="323.4285714285715" font-size="12.5" font-weight="600" fill="#0f172a">4,610 B</text>
+  <text x="592.0" y="366.85714285714295" font-size="14" font-weight="700" fill="#0f172a">D2</text>
+  <text x="592.0" y="381.85714285714295" font-size="9" fill="#64748b">edge_delta / validated</text>
+  <rect x="740.0" y="349.1428571428572" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="740.0" y="349.1428571428572" width="221.2" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="969.2" y="374.85714285714295" font-size="12.5" font-weight="600" fill="#0f172a">13,849 B</text>
+  <text x="592.0" y="418.2857142857144" font-size="14" font-weight="700" fill="#0f172a">D3</text>
+  <text x="592.0" y="433.2857142857144" font-size="9" fill="#64748b">both / validated</text>
+  <rect x="740.0" y="400.57142857142867" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
+  <rect x="740.0" y="400.57142857142867" width="80.1" height="41.42857142857143" rx="4" fill="#9be9a8"/>
+  <text x="828.1" y="426.2857142857144" font-size="12.5" font-weight="600" fill="#0f172a">5,017 B</text>
+  <text x="740.0" y="466.0000000000001" font-size="11" fill="#64748b">Lower means a smaller context per model call; see edge_delta pruning.</text>
+  <text x="30" y="488.0" font-size="15" font-weight="700" fill="#0f172a">Success rate per variant (valid turns)</text>
+  <text x="105.7" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">92%</text>
+  <text x="105.7" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">11/12 valid</text>
+  <rect x="48.0" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
+  <rect x="48.0" y="542.0" width="105.8" height="6" rx="3" fill="#2ea44f"/>
+  <text x="257.1" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">69%</text>
+  <text x="257.1" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">11/16 valid</text>
+  <rect x="199.42857142857142" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
+  <rect x="199.42857142857142" y="542.0" width="79.4" height="6" rx="3" fill="#2ea44f"/>
+  <text x="408.6" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">100%</text>
+  <text x="408.6" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">14/14 valid</text>
+  <rect x="350.85714285714283" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
+  <rect x="350.85714285714283" y="542.0" width="115.4" height="6" rx="3" fill="#2ea44f"/>
+  <text x="560.0" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">86%</text>
+  <text x="560.0" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">12/14 valid</text>
+  <rect x="502.2857142857142" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
+  <rect x="502.2857142857142" y="542.0" width="98.9" height="6" rx="3" fill="#2ea44f"/>
+  <text x="711.4" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">86%</text>
+  <text x="711.4" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">12/14 valid</text>
+  <rect x="653.7142857142857" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
+  <rect x="653.7142857142857" y="542.0" width="98.9" height="6" rx="3" fill="#2ea44f"/>
+  <text x="862.9" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">83%</text>
+  <text x="862.9" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">10/12 valid</text>
+  <rect x="805.1428571428571" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
+  <rect x="805.1428571428571" y="542.0" width="96.2" height="6" rx="3" fill="#2ea44f"/>
+  <text x="1014.3" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">100%</text>
+  <text x="1014.3" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">12/12 valid</text>
+  <rect x="956.5714285714284" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
+  <rect x="956.5714285714284" y="542.0" width="115.4" height="6" rx="3" fill="#2ea44f"/>
+  <text x="30" y="626" font-size="10.5" fill="#64748b">Source: benchmark/ablation_summary.csv (AI-drafted review labels; directional only, no statistical separability claimed). Regenerate: python scripts/plot_ablation_svg.py</text>
+</svg>
