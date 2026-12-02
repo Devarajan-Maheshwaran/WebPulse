@@ -176,9 +176,12 @@ in `benchmark/README.md`.
   pre-widening reviewed candidates; gates still pass (Gate 1 + Gate 2) and
   validated mode still promotes. Artifacts are locked before data collection
   and must not change while the ablation is frozen.
-- **Pilot executed and results published (2026-12-01).** 98 interactions
-  (107 turns; 9 double-turn reconnections, 7 invalid turns + 2 system-error
-  exclusions, 13 turns excluded by completeness gates, 94 protocol-valid).
+- **Pilot executed and results published (2026-12-01).** 98 scheduled
+  sessions (107 logged turns: 91 one-turn, five two-turn, and two three-turn
+  sessions; nine extra turns across seven multi-turn sessions). Thirteen
+  empty-input turns were excluded from response-success and safety rates,
+  including three system-error responses, all in B; 94 turns are
+  protocol-valid under the analyzer's metadata gates.
   Results committed in the root README ("Pilot ablation results") with
   `benchmark/ablation_summary.csv`; `sessions/pilot/` is excluded from
   version control by the `.gitignore` update. Review labels were AI-drafted
