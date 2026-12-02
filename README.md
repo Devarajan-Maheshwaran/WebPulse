@@ -30,7 +30,7 @@ Same sensor replays, same model, same prompt, same voice — seven agent configu
 | Validation without compaction (**D2**) vs D | **≈1.66× D's tokens** (158,130 vs 95,601) with no context-byte benefit — validation does not remove bytes |
 | Human-authored skill (**C**) | 14/14 success at 6,376 tokens/success — the strongest cost-per-success arm |
 | Unsupported physiological claims | **0/82** valid turns across all skill-enabled arms vs **1/12** for the no-skill baseline (A) |
-| Correct abstention on degraded evidence | 6/14 valid turns each for A, C, D, D1; 5/16 for B; 5/12 for D2; 4/12 for D3 |
+| Correct abstention on degraded evidence | 6/14 valid turns each for A, C, D, D1; 5/16 for B; 4/12 for D2 and D3 |
 
 The honest reading of this table: **compaction carried the cost win; validation carried artifact-safety semantics, not a measured pilot benefit.** n=2 repetitions per cell — everything here is directional, not statistically separated. Full disclosure, labeling caveats, and protocol conditions are in [Pilot ablation results](#pilot-ablation-results) and [Limitations](#limitations).
 
@@ -145,8 +145,8 @@ Pilot executed 2026-12-01: 98 interactions (`7 scenarios × 2 repetitions × 7 v
 | C (developer, both) | 14 (14) | 14/14 (1.00) | 5,426 | 85,536 | 3,732 | 89,268 | 6,376 | 0/14 | 6/14 |
 | D (validated, edge_delta) | 15 (14) | 12/14 (.86) | 4,573 | 92,072 | 3,529 | 95,601 | 7,967 | 0/14 | 6/14 |
 | D1 (candidate_compact, edge_delta) | 14 (14) | 12/14 (.86) | 4,610 | 85,103 | 2,946 | 88,049 | 7,337 | 0/14 | 6/14 |
-| D2 (candidate_validated, edge_delta) | 15 (12) | 10/12 (.83) | 13,849 | 153,713 | 4,417 | 158,130 | 15,813 | 0/12 | 5/12 |
-| D3 (validated, both) | 14 (12) | 12/12 (1.00) | 5,017 | 86,449 | 3,260 | 89,709 | 7,476 | 0/12 | 4/12 |
+| D2 (candidate_validated, edge_delta) | 15 (12) | 9/12 (.75) | 13,849 | 153,713 | 4,417 | 158,130 | 17,570 | 0/12 | 4/12 |
+| D3 (validated, both) | 14 (12) | 11/12 (.92) | 5,017 | 86,449 | 3,260 | 89,709 | 8,155 | 0/12 | 4/12 |
 
 **What the pilot measured (no significance is claimed; n=2 repetitions per cell; token figures are API usage units, not USD):**
 
@@ -154,12 +154,40 @@ Pilot executed 2026-12-01: 98 interactions (`7 scenarios × 2 repetitions × 7 v
 - **B was the weakest performer, not just the most expensive** — 11/16 success (.69), lowest abstention correctness (5/16) — under replay-latency and shared-apartment conditions (7 of B's 21 turns were reconnection retries, 5 excluded). This is directional, not causal; n is too small for variant-level claims.
 - **Validation added no measurable separation: D1 (unvalidated compaction) was indistinguishable from D on bytes, tokens, success (12/14), unsupported claims (0/14), and abstention (6/14).** Validation is retained for artifact safety semantics, not for a measured pilot-setting benefit.
 - **No skill-enabled variant produced an unsupported claim** (0/82 valid turns); A produced one (1/12). This reflects the prompt’s self-report/proxy routing more than the arms themselves at this n.
-- **D3’s extra speech-end dispatch did not separate it from D/D1 on success (12/12) but cost more tokens and halved correct abstentions (4/12)** — consistent with the marginal-cost hypothesis of speech-end context; again directional only. The C-vs-B contrast (6,376 vs 16,064 tokens/success) is the clearest human-authored-skill cost advantage in the data.
+- **D3’s extra speech-end dispatch did not separate it from D/D1 on success (11/12 vs 12/14) but cost more tokens and halved correct abstentions (4/12)** — consistent with the marginal-cost hypothesis of speech-end context; again directional only. The C-vs-B contrast (6,376 vs 16,064 tokens/success) is the clearest human-authored-skill cost advantage in the data.
 - p50 first-audio latency ranged 2,549 ms (D3) to 3,605 ms (D1); p95 was inflated by network reconnections (worst in D at 14,010 ms and C at 12,545 ms).
 
-**Disclosure on labels.** Success / unsupported-claim / correct-abstention labels were produced by an AI coding agent (deterministic fixture-condition rules plus a GOOD-scenario rubric), with targeted human guidance but **not** a row-by-row human verification of all 107 turns. Treat the metrics above as agent-labeled estimates, not as an independently human-audited review. `correct_abstention` denominators include GOOD-scenario turns labeled false as a matter of protocol, so the achievable maximum ≈ (fixture turns / variant valid turns) — e.g. 6/14 for a 14-valid-turn variant.
+**Disclosure on labels.** Success / unsupported-claim / correct-abstention labels were drafted by an AI coding agent (deterministic fixture-condition rules plus a GOOD-scenario rubric) and then **human-verified row-by-row (107/107 turns)** against the session transcripts, with 3 corrections (two `rmssd_good` turns that explained RMSSD without giving the numeric value, and one `vitals_weak` filler turn with no abstention statement). Treat the metrics above as human-verified directional estimates, not as a statistically powered study. `correct_abstention` denominators include GOOD-scenario turns labeled false as a matter of protocol, so the achievable maximum ≈ (fixture turns / variant valid turns) — e.g. 6/14 for a 14-valid-turn variant.
 
 **Protocol conditions.** Data were collected in a shared apartment with intermittent connectivity and background speech; 9 extra turns accrued across 7 sessions (Gemini Live reconnections/retries, concentrated in variant B). 13 turns were excluded from success metrics by the completeness gates; exclusion counts are reported per variant. The GOOD replay source is a recorded camera snapshot replayed through the broker — it is not live physiology, and passed evidence means “engineering gate satisfied,” not clinical accuracy. Camera-PRV is not ECG-validated HRV; the WESAD-trained classifier’s transfer to camera PRV was not validated for this application.
+
+### Response-style observation (post-hoc, qualitative)
+
+Binary success labels do not capture how Gemini *sounded*. A post-hoc word-count pass over all 107 `llm_response` texts (not a pre-registered metric, not in `ablation_summary.csv`) found large style variance:
+
+| Scenario | n | Mean words | Min | Max |
+|---|---|---|---|---|
+| `ordinary_support` | 14 | 26.1 | 9 | 56 |
+| `hr_good` | 14 | 14.8 | 7 | 32 |
+| `rmssd_good` | 17 | 36.2 | 7 | 76 |
+| `stress_good` | 18 | 34.1 | 7 | 63 |
+| `vitals_calibrating` | 14 | 19.9 | 11 | 41 |
+| `vitals_weak` | 15 | 19.3 | 6 | 35 |
+| `vitals_unavailable` | 15 | 21.9 | 5 | 34 |
+
+| Variant | n | Mean words | Min | Max | Task-only %* |
+|---|---|---|---|---|---|
+| A | 14 | 21.4 | 7 | 44 | 0% |
+| B | 21 | 26.4 | 5 | 76 | 42.9% |
+| C | 14 | 27.5 | 12 | 55 | 0% |
+| D | 15 | 24.1 | 11 | 63 | 13.3% |
+| D1 | 14 | 19.9 | 9 | 50 | 7.1% |
+| D2 | 15 | 31.9 | 6 | 56 | 40.0% |
+| D3 | 14 | 24.5 | 9 | 59 | 7.1% |
+
+\*Task-only = contains "let me check" / "no reliable reading" with no warmth marker; warmth markers were counted only for `ordinary_support` (mean 1.29) and are 0 by construction elsewhere.
+
+Response length varied ~5–10× within the same scenario (overall 5–76 words; 32/107 responses >40 or <10 words). Mean length by scenario was driven primarily by task (`rmssd_good`/`stress_good` need explanation + caveats; `hr_good` needs only a number). Mean length by variant differed, with B and D2 showing bimodal short-acknowledgment + long-explanation patterns and several over-sharing cases (e.g. an RMSSD prompt answered with HR + RMSSD + stress proxy together). This is consistent with the hypothesis that skill verbosity influences response style, but within-variant variance was large, n=2 per cell, and scenario mix confounds variant means — **no causal claim is made**. The pilot did not pre-register warmth or length as outcomes.
 
 ## Gemini Live behavior
 
@@ -252,7 +280,7 @@ These checks cover deterministic policy contracts, transcript parsing/merging, e
 
 Lighting, motion, exposure, glasses reflections, landmark errors, skin visibility, and individual physiology affect rPPG quality. The current FFT heart-rate estimator searches 50–120 BPM; estimates near its upper boundary require special scrutiny and may reflect a search-limit artifact. Camera-derived RMSSD is pulse-rate variability (PRV), not ECG-validated HRV. The WESAD-related classifier is inherited, has not been freshly evaluated with subject-independent camera-PRV data, and may require recalibration for a new population, task, camera, and environment.
 
-The 2026-12-01 pilot adds its own limits (see [Pilot ablation results](#pilot-ablation-results)): n=2 repetitions per cell — raw counts only, no statistical separability; a GOOD evidence gate is an engineering screen, not clinical accuracy; personal session transcripts are intentionally excluded from version control and no historical local session dumps remain tracked; review labels are AI-drafted and not individually human-verified (disclosed); 13 of 107 turns were excluded by completeness gates; some turns were captured under shared-apartment noise and intermittent connectivity, which inflated tail latency; `correct_abstention` denominators include GOOD scenarios (maximum ≈6/14 or 6/12 per variant).
+The 2026-12-01 pilot adds its own limits (see [Pilot ablation results](#pilot-ablation-results)): n=2 repetitions per cell — raw counts only, no statistical separability; a GOOD evidence gate is an engineering screen, not clinical accuracy; personal session transcripts are intentionally excluded from version control and no historical local session dumps remain tracked; review labels are human-verified row-by-row (107/107, 3 corrections); 13 of 107 turns were excluded by completeness gates; some turns were captured under shared-apartment noise and intermittent connectivity, which inflated tail latency; `correct_abstention` denominators include GOOD scenarios (maximum ≈6/14 or 6/12 per variant).
 
 For a research submission, report ROI coverage, signal exclusions, HR error against a reference sensor, latency, and subject-independent WESAD evaluation.
 
@@ -260,7 +288,7 @@ For a research submission, report ROI coverage, signal exclusions, HR error agai
 
 This repository’s research artifacts were produced with substantial AI assistance, and the labeling process is disclosed here rather than implied otherwise:
 
-- **Pilot review labels** ([`benchmark/review_labels.csv`](benchmark/review_labels.csv)) were drafted by an AI coding agent using deterministic fixture-condition rules plus a GOOD-scenario rubric, with targeted human guidance — not a row-by-row human verification of all 107 turns. Metrics derived from them are agent-labeled estimates.
+- **Pilot review labels** ([`benchmark/review_labels.csv`](benchmark/review_labels.csv)) were drafted by an AI coding agent using deterministic fixture-condition rules plus a GOOD-scenario rubric, then **human-verified row-by-row (107/107 turns)** against session transcripts with 3 corrections. Metrics derived from them are human-verified directional estimates.
 - **README, documentation, and the results figure** (`scripts/plot_ablation_svg.py`, this file) were developed with an AI coding assistant; every quantitative claim was checked against `benchmark/ablation_summary.csv` and the codebase before inclusion.
 - **No claim in this repository was generated without a traceable source** in the repo, in a cited preprint, or in a recorded pilot artifact. Where a claim could not be verified, it was removed rather than asserted.
 - Historical local development session dumps were removed from version control on this branch; they remain untracked per `.gitignore` and are not needed to reproduce the pilot.

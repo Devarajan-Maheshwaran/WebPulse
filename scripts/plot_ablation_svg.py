@@ -156,7 +156,7 @@ def build_svg() -> str:
   {tok_frag}
   {ctx_frag}
   {joined_succ}
-  <text x="30" y="{H - 14}" font-size="10.5" fill="{MUTED}">Source: benchmark/ablation_summary.csv (AI-drafted review labels; directional only, no statistical separability claimed). Regenerate: python scripts/plot_ablation_svg.py</text>
+  <text x="30" y="{H - 14}" font-size="10.5" fill="{MUTED}">Source: benchmark/ablation_summary.csv (human-verified review labels, 107/107; directional only, no statistical separability claimed). Regenerate: python scripts/plot_ablation_svg.py</text>
 </svg>
 """
     return svg

@@ -98,13 +98,13 @@
   <text x="711.4" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">12/14 valid</text>
   <rect x="653.7142857142857" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
   <rect x="653.7142857142857" y="542.0" width="98.9" height="6" rx="3" fill="#2ea44f"/>
-  <text x="862.9" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">83%</text>
-  <text x="862.9" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">10/12 valid</text>
+  <text x="862.9" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">75%</text>
+  <text x="862.9" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">9/12 valid</text>
   <rect x="805.1428571428571" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
-  <rect x="805.1428571428571" y="542.0" width="96.2" height="6" rx="3" fill="#2ea44f"/>
-  <text x="1014.3" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">100%</text>
-  <text x="1014.3" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">12/12 valid</text>
+  <rect x="805.1428571428571" y="542.0" width="86.6" height="6" rx="3" fill="#2ea44f"/>
+  <text x="1014.3" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">92%</text>
+  <text x="1014.3" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">11/12 valid</text>
   <rect x="956.5714285714284" y="542.0" width="115.4" height="6" rx="3" fill="#e2e8f0"/>
-  <rect x="956.5714285714284" y="542.0" width="115.4" height="6" rx="3" fill="#2ea44f"/>
-  <text x="30" y="626" font-size="10.5" fill="#64748b">Source: benchmark/ablation_summary.csv (AI-drafted review labels; directional only, no statistical separability claimed). Regenerate: python scripts/plot_ablation_svg.py</text>
+  <rect x="956.5714285714284" y="542.0" width="105.8" height="6" rx="3" fill="#2ea44f"/>
+  <text x="30" y="626" font-size="10.5" fill="#64748b">Source: benchmark/ablation_summary.csv (human-verified review labels, 107/107; directional only, no statistical separability claimed). Regenerate: python scripts/plot_ablation_svg.py</text>
 </svg>
