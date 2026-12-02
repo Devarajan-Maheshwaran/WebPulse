@@ -1,0 +1,27 @@
+# WebPulse — Agent Rules
+
+These rules apply to any AI coding agent working in this repository.
+
+## Repository layout (keep it clean)
+
+- `app.py`, `live_emotion_agent.py`, `state_broker.py` — live entry points (Process 1/2/3). Never move without a full-import audit.
+- `agent/`, `audio/`, `fusion/`, `logging_/`, `rppg/` — live pipeline packages. Live code imports from these only.
+- `tests/` — all formal tests (`tests.test_*`). Root-level `test_*.py` files are forbidden; CI runs named modules via `python -m unittest -v tests.test_<name>`.
+- `benchmark/` — ablation analyzer + replay harness (research code, but covered by tests and CI).
+- `scripts/` — deterministic generators referenced by docs (e.g. `plot_ablation_svg.py`).
+- `experiments/` — standalone research helpers (`calibrate_hrv.py`) and architecture references (`reference/efficientphys_torch.py`). Nothing in `experiments/` may be imported by live code, `tests/`, or `benchmark/`.
+- `scratch/` — **the only** place for throwaway/ad-hoc verification scripts. Contents are gitignored. Delete scripts once verification is done; never commit them.
+
+## Temporary scripts policy
+
+1. Any ad-hoc debugging, smoke, or verification script you write MUST go in `scratch/`, never in the repo root, `agent/`, `rppg/`, or any package directory.
+2. `scratch/` is for immediate verification only. After the verification result is captured (in the chat, a doc, or a test), delete the scratch script.
+3. Do not create `test_*.py` files outside `tests/`. If a verification is worth keeping, make it a proper unittest in `tests/`.
+4. Do not commit files matching `scratch/*` — the `.gitignore` enforces this; do not add exceptions.
+
+## Do not break these
+
+- `tests/` imports resolve from the repo root (`python -m unittest discover -s tests -t .`). Run tests before committing.
+- The live runtime imports `agent/`, `audio/`, `fusion/`, `logging_/`, `rppg/` — keep those packages importable and dependency-light.
+- Pilot metrics are directional estimates (n=2 per cell); do not add statistical-significance language to docs or remarks.
+- `sessions/` artifacts stay out of version control; only `sessions/.gitkeep` is tracked.

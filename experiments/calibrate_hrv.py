@@ -1,5 +1,5 @@
 """
-rppg/calibrate_hrv.py — Calibration Helper for HRV-Based Stress Thresholds.
+experiments/calibrate_hrv.py — Calibration Helper for HRV-Based Stress Thresholds.
 
 RESEARCH REFERENCE & MOTIVATION:
 Inspired by Sugaya Lab ("Emotion estimation from EEG and HRV indices with ML")
@@ -8,7 +8,7 @@ Because individual baseline HRV (RMSSD) varies based on age, fitness, and autono
 thresholds for CALM, NORMAL, and STRESSED must be empirically calibrated on real session logs.
 
 Usage:
-    python rppg/calibrate_hrv.py [--sessions_dir sessions]
+    python experiments/calibrate_hrv.py [--sessions_dir sessions]
 """
 
 import os

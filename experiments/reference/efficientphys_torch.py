@@ -1,11 +1,15 @@
 """
-rppg/models/efficientphys.py — EfficientPhys Deep-Learning rPPG Model Architecture.
+experiments/reference/efficientphys_torch.py — EfficientPhys Deep-Learning rPPG Model Architecture (reference only).
 
 ATTRIBUTION & CITATION:
 Adapted from official rPPG-Toolbox (NeurIPS 2023):
 "EfficientPhys: Enabling Simple, Fast and Accurate Camera-Based Vitals Measurement"
 WACV 2023 — Xin Liu, Brial Hill, Ziheng Jiang, Shwetak Patel, Daniel McDuff.
 Source: https://github.com/ubicomplab/rPPG-Toolbox
+
+NOTE: The live runtime does NOT use this PyTorch module. Inference runs through
+ONNX Runtime (`weights/efficientphys.onnx`) via `rppg/deep_engine.py`. This file
+is kept as the architecture reference for the converted ONNX weights.
 """
 
 import torch

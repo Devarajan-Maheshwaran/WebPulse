@@ -268,13 +268,29 @@ py -3.11 -m py_compile `
     scripts\plot_ablation_svg.py
 
 py -3.11 -m unittest -v `
-    test_live_transcripts test_benchmark_analyzer test_wesad_training_safety `
-    test_evidence_gate test_evidence_context test_agent_telemetry test_skills `
-    test_signal_quality_gate test_hrv_feature_integrity test_fusion `
-    test_fusion_unavailable test_session_metadata
+    tests.test_live_transcripts tests.test_benchmark_analyzer tests.test_wesad_training_safety `
+    tests.test_evidence_gate tests.test_evidence_context tests.test_agent_telemetry tests.test_skills `
+    tests.test_signal_quality_gate tests.test_hrv_feature_integrity tests.test_fusion `
+    tests.test_fusion_unavailable tests.test_session_metadata
 ```
 
 These checks cover deterministic policy contracts, transcript parsing/merging, evidence freshness and quality gates, RMSSD interval handling, benchmark metadata export, and training safeguards. They do not exercise a physical webcam, microphone/speaker, DirectML hardware, or a live Gemini session. Complete the local three-process smoke test before collecting ablation data.
+
+For the full deterministic suite (113 tests, including the non-CI modules), run `python -m unittest discover -s tests -t . -p "test_*.py"` from the repository root.
+
+## Repository layout
+
+```
+app.py  live_emotion_agent.py  state_broker.py   # live entry points (Processes 1/2/3)
+agent/  audio/  fusion/  logging_/  rppg/         # live pipeline packages
+tests/                                         # formal tests (tests.test_*), root-level test_*.py is forbidden
+benchmark/                                     # ablation analyzer + replay harness (tested, in CI)
+scripts/                                       # deterministic doc generators (e.g. plot_ablation_svg.py)
+experiments/                                   # standalone research helpers + reference architectures
+scratch/                                       # gitignored scratch space; throwaway scripts only, never committed
+```
+
+Nothing under `benchmark/`, `scripts/`, or `experiments/` is imported by the live runtime. See `.cursorrules` for the agent rules enforced in this layout.
 
 ## Limitations
 
