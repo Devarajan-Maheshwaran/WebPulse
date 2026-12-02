@@ -181,8 +181,12 @@ in `benchmark/README.md`.
   exclusions, 13 turns excluded by completeness gates, 94 protocol-valid).
   Results committed in the root README ("Pilot ablation results") with
   `benchmark/ablation_summary.csv`; `sessions/pilot/` is excluded from
-  version control by the `.gitignore` update. Review labels are AI-drafted
-  (deterministic fixture rules + rubric) and are **not** claimed to be
-  human-verified row by row. The runtime model default was aligned with the
-  pilot configuration (`gemini-3.8-live-extended-thinking`) rather than the
-  previously documented `gemini-3.1-flash-live-preview`.
+  version control by the `.gitignore` update. Review labels were AI-drafted
+  (deterministic fixture rules + rubric) and then **human-verified
+  row-by-row (107/107 turns) with 3 corrections** (two `rmssd_good` turns
+  without numeric values, one `vitals_weak` filler turn). A post-hoc
+  response-style word-count observation (5–76 words, 32/107 extreme) is
+  reported in the README as qualitative only, with no causal claim. The
+  runtime model default was aligned with the pilot configuration
+  (`gemini-3.8-live-extended-thinking`) rather than the previously
+  documented `gemini-3.1-flash-live-preview`.
