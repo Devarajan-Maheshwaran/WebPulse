@@ -1,17 +1,21 @@
 """
 test_audio.py — Standalone Test Script for Phase 3 (Voice Valence Pipeline).
 
-Usage:
-    conda run -n webpulse python test_audio.py [--synthetic]
+Usage (from the repository root):
+    python -m unittest tests.test_audio -v
+    python -m tests.test_audio
 
 This script tests:
-  1. Audio feature extraction (F0 pitch, RMS energy) using librosa
+  1. Audio feature extraction (F0 pitch, RMS energy)
   2. Voice valence score mapping heuristic
+
+Note: Live microphone capture is owned by live_emotion_agent.py via
+sounddevice directly; the former AudioCapturer/audio_server path was
+removed as dead code. This test covers the live audio/valence.py module
+only, using synthetic signals.
 """
 
-import sys
 import numpy as np
-from audio.capture import AudioCapturer
 from audio.valence import extract_audio_features, estimate_voice_valence
 
 
@@ -48,35 +52,8 @@ def test_synthetic_audio_pipeline():
     return True
 
 
-def run_live_microphone_test():
-    """Run live microphone audio capture and valence estimation."""
-    print("\n--- LIVE MICROPHONE VALENCE TEST MODE ---")
-    capturer = AudioCapturer(sample_rate=22050, buffer_duration_sec=3.0)
-    
-    if not capturer.start():
-        print("[UNTESTED ON HARDWARE] Microphone could not be started. Running synthetic test instead.")
-        return test_synthetic_audio_pipeline()
-
-    print("Listening to microphone for 5 seconds... Speak into your mic!")
-    import time
-    try:
-        for _ in range(10):
-            time.sleep(0.5)
-            audio_data, sr = capturer.get_audio_segment()
-            if len(audio_data) > 0:
-                feats = extract_audio_features(audio_data, sr=sr)
-                val = estimate_voice_valence(feats)
-                speech_status = "Speech" if feats["has_speech"] else "Silent/Noise"
-                print(f"[{speech_status}] RMS: {feats['rms_mean']:.4f} | Pitch Std: {feats['f0_std']:.1f} Hz | Valence: {val:+.2f}")
-    finally:
-        capturer.stop()
-
-
 if __name__ == "__main__":
     print("=" * 60)
     print("  WebPulse — Phase 3 Voice Valence Standalone Test")
     print("=" * 60)
-    if len(sys.argv) > 1 and sys.argv[1] == "--synthetic":
-        test_synthetic_audio_pipeline()
-    else:
-        run_live_microphone_test()
+    test_synthetic_audio_pipeline()

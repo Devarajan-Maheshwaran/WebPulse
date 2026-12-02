@@ -159,7 +159,7 @@ class TestSkillGates(unittest.TestCase):
         from pathlib import Path
 
         candidate_path = (
-            Path(__file__).parent / "agent" / "skill_candidates"
+            Path(__file__).resolve().parent.parent / "agent" / "skill_candidates"
             / "weak_signal_response.json"
         )
         self.assertTrue(candidate_path.is_file())

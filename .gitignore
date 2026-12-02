@@ -41,3 +41,7 @@ sessions/*.csv
 # Pilot/smoke/quarantine subdirectories also carry personal transcripts — keep local
 sessions/**/*.json
 sessions/**/*.csv
+
+# Scratch space for ad-hoc verification scripts — contents are never committed
+scratch/*
+!scratch/.gitkeep

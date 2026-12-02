@@ -6,12 +6,16 @@ Systematically verifies:
 2. Offline training pipeline & model card generation.
 3. Model artifact loading & Random Forest classifier structure.
 4. Runtime inference on diverse HRV feature vectors (CALM / STRESSED).
-5. End-to-end integration into EmotionFuser and LLM Prompt Builder.
+5. End-to-end integration into EmotionFuser and the live evidence context
+   builder (agent.evidence_context) used by live_emotion_agent.py.
+
+Requires the local WESAD dataset under data/WESAD/ (not in version control).
 """
 
 import os
 import sys
 import pickle
+import time
 import numpy as np
 
 # Force UTF-8 encoding for stdout
@@ -21,7 +25,7 @@ if hasattr(sys.stdout, "reconfigure"):
 from fusion.train_wesad_classifier import load_wesad_dataset, train_and_save_wesad_classifier
 from fusion.wesad_classifier import WESADHRVClassifier
 from fusion.emotion import EmotionFuser
-from llm.prompt import construct_prompt
+from agent.evidence_context import build_evidence_context
 
 
 def verify_wesad_pipeline():
@@ -112,9 +116,9 @@ def verify_wesad_pipeline():
     print("  [STEP 4 & 5 PASSED] Runtime classifier predictions verified! (No heuristic thresholds used)\n")
 
     # -----------------------------------------------------------------------
-    # STEP 6: Verify Fusion & LLM Prompt Integration
+    # STEP 6: Verify Fusion Layer & Live Evidence Context Integration
     # -----------------------------------------------------------------------
-    print("[STEP 6] Verifying Fusion Layer & LLM Prompt Integration...")
+    print("[STEP 6] Verifying Fusion Layer & Live Evidence Context Integration...")
     fuser = EmotionFuser()
 
     # Fuse stress physiological state with negative voice valence
@@ -124,30 +128,45 @@ def verify_wesad_pipeline():
     assert fused_stress["label"] == "aroused-negative"
     assert fused_stress["classifier_source"] == "wesad_rf"
 
-    # Construct LLM prompt
-    emotion_info = {
-        "label": fused_stress["label"],
-        "description": fused_stress["description"],
-        "arousal": fused_stress["arousal"],
-        "valence": fused_stress["valence"],
-        "quality_status": "GOOD",
-        "heart_rate": 115.0,
-        "rmssd": 12.0,
-        "stress_label": fused_stress["stress_label"]
-    }
-    transcript = "I'm overwhelmed by the workload today."
-    prompt = construct_prompt(emotion_info, transcript)
+    # Build the live evidence context exactly as live_emotion_agent.py does from
+    # the current fused state; assert the salient facts survive sanitization.
+    now_unix = time.time()
+    evidence = build_evidence_context(
+        {
+            "timestamp_unix": now_unix,
+            "face_detected": True,
+            "roi_count": 3,
+            "quality_status": "GOOD",
+            "quality_reason": "fresh_valid_signal",
+            "heart_rate": 115.0,
+            "hrv": 12.0,
+            "arousal": 0.8,
+            "stress_state": fused_stress["stress_label"],
+            "stress_classifier_source": fused_stress["classifier_source"],
+            "stress_classifier_confidence": fused_stress.get("confidence", 0.9),
+            "stress_classifier_raw_label": fused_stress["stress_label"],
+            "voice_valence_available": True,
+            "voice_valence_timestamp_unix": now_unix,
+            "valence": -0.45,
+            "voice_valence_source": "librosa",
+        },
+        now_unix=now_unix,
+    )
 
-    print("\n  Constructed LLM Prompt Preview:")
+    print("\n  Live Evidence Context Output:")
     print("-" * 50)
-    print(prompt)
+    for key, value in evidence.items():
+        print(f"  {key}: {value}")
     print("-" * 50)
 
-    assert "STRESSED" in prompt, "WESAD stress label missing from LLM prompt"
-    assert "115.0 BPM" in prompt, "Heart rate missing from LLM prompt"
-    assert "12.0 ms" in prompt, "RMSSD HRV missing from LLM prompt"
+    assert evidence["signal_quality"] == "GOOD", f"Expected GOOD quality, got {evidence['signal_quality']}"
+    assert evidence["heart_rate"] == 115.0, f"Heart rate missing from evidence context: {evidence}"
+    assert evidence["rmssd"] == 12.0, f"RMSSD missing from evidence context: {evidence}"
+    assert evidence["stress_state"] == "STRESSED", f"Stress label missing from evidence context: {evidence}"
+    assert evidence["stress_estimate_available"] is True
+    assert evidence["voice_valence"] == -0.45
 
-    print("\n  [STEP 6 PASSED] Emotion fusion and LLM prompt integration verified!\n")
+    print("\n  [STEP 6 PASSED] Emotion fusion and live evidence context integration verified!\n")
 
     print("=" * 70)
     print("  WESAD IMPLEMENTATION VERIFICATION PASSED -- ALL CHECKS SUCCESSFUL")
