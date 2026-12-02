@@ -113,24 +113,24 @@ def build_svg() -> str:
         panel_y,
         panel_w,
         panel_h,
-        "Total tokens (sum of per-turn deltas)",
+        "Total tokens (provider-reported Δ, all attempts)",
         total_tokens,
         [tokens_label(v) for v in total_tokens],
         [VARIANT_META[v][1] for v in VARIANT_ORDER],
         lambda idx, value: ACCENT if VARIANT_ORDER[idx] == "D" else (DANGER if VARIANT_ORDER[idx] == "B" else ACCENT_SOFT),
-        "API usage units, not USD. Lower is cheaper at equal success rate.",
+        "API usage units, not USD; interpret with success and validity counts.",
     )
     ctx_frag, _ = bar_panel(
         right_x,
         panel_y,
         panel_w,
         panel_h,
-        "Mean context payload per dispatch (bytes)",
+        "Mean context bytes per logged turn",
         ctx_bytes,
         [bytes_label(v) for v in ctx_bytes],
         [VARIANT_META[v][1] for v in VARIANT_ORDER],
         lambda idx, value: ACCENT if VARIANT_ORDER[idx] == "D" else (DANGER if VARIANT_ORDER[idx] == "B" else ACCENT_SOFT),
-        "Lower means a smaller context per model call; see edge_delta pruning.",
+        "All attempts; cumulative across dispatches within a turn.",
     )
 
     # Success rate annotations strip.
@@ -150,8 +150,8 @@ def build_svg() -> str:
     joined_succ = "\n  ".join(succ_parts)
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="WebPulse pilot ablation results chart">
   <rect width="{W}" height="{H}" fill="{BG}"/>
-  <text x="30" y="38" font-size="26" font-weight="800" fill="{FG}">WebPulse pilot ablation (n=2 repetitions per cell)</text>
-  <text x="30" y="62" font-size="13.5" fill="{MUTED}">Replayed sensor conditions, 7 scenarios × 2 × 7 variants = 98 interactions; 94 protocol-valid turns. Token figures are API usage units, not USD.</text>
+  <text x="30" y="38" font-size="26" font-weight="800" fill="{FG}">WebPulse pilot ablation (2 scheduled sessions per cell)</text>
+  <text x="30" y="62" font-size="13.5" fill="{MUTED}">Replayed sensor conditions; 98 scheduled sessions, 107 logged turns, 94 protocol-valid turns. Usage units, not USD.</text>
   <line x1="{W/2}" y1="84" x2="{W/2}" y2="{strip_y - 40}" stroke="{GRID}" stroke-width="1.5"/>
   {tok_frag}
   {ctx_frag}

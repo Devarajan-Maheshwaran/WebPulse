@@ -308,12 +308,15 @@ correct abstention from transcripts.
 Run:
 
 ```powershell
-python benchmark/analyze_ablation.py --sessions sessions --review benchmark/review_labels.csv
+python benchmark/analyze_ablation.py --sessions sessions/pilot --review benchmark/review_labels.csv
 ```
 
 The analyzer reports completed and experiment-valid counts, token deltas
 across all attempts, success-adjusted token usage, context bytes, and p50/p95
 first-audio latency. A missing context dispatch is not a valid treatment run.
+Context bytes are accumulated across dispatches within each logged turn and
+averaged over all logged attempts. Tokens per success divides provider-reported
+token deltas summed over all logged attempts by successful protocol-valid turns.
 These token counts are not dollar costs. Do not report
 `C_success` in USD unless the actual model/version, modality-level billable
 usage, and applicable prices are independently verified and applied. If
@@ -328,7 +331,16 @@ dataset-specific scripts and ground-truth references. The four-state sensor
 gate's unit tests establish software behavior only; they do not scientifically
 validate a chosen SNR threshold. Report these limitations.
 
-## Reporting table
+## Reporting table and results
 
-Do not fill values before running the trials. Keep raw session files privately
-and include anonymized aggregate CSVs only.
+The pre-registered protocol and analyzer were committed before collection in
+`7829c99` (2026-11-30). The pilot ran on 2026-12-01: 98 scheduled sessions,
+107 logged turns, and 94 protocol-valid turns.
+
+- Machine-readable summary: `benchmark/ablation_summary.csv`.
+- Turn-level review labels: `benchmark/review_labels.csv`.
+- Aggregate results and limitations: root [README.md](../README.md#results).
+
+Raw session JSONs contain speech transcripts and remain private. Public
+analysis uses the labels and aggregate CSV; regenerating the summary requires
+the local `sessions/pilot/*.json` exports.

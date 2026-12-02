@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="640" viewBox="0 0 1120 640" role="img" aria-label="WebPulse pilot ablation results chart">
   <rect width="1120" height="640" fill="#ffffff"/>
-  <text x="30" y="38" font-size="26" font-weight="800" fill="#0f172a">WebPulse pilot ablation (n=2 repetitions per cell)</text>
-  <text x="30" y="62" font-size="13.5" fill="#64748b">Replayed sensor conditions, 7 scenarios × 2 × 7 variants = 98 interactions; 94 protocol-valid turns. Token figures are API usage units, not USD.</text>
+  <text x="30" y="38" font-size="26" font-weight="800" fill="#0f172a">WebPulse pilot ablation (2 scheduled sessions per cell)</text>
+  <text x="30" y="62" font-size="13.5" fill="#64748b">Replayed sensor conditions; 98 scheduled sessions, 107 logged turns, 94 protocol-valid turns. Usage units, not USD.</text>
   <line x1="560.0" y1="84" x2="560.0" y2="478.0" stroke="#e2e8f0" stroke-width="1.5"/>
-  <text x="30.0" y="78.0" font-size="17" font-weight="700" fill="#0f172a">Total tokens (sum of per-turn deltas)</text>
+  <text x="30.0" y="78.0" font-size="17" font-weight="700" fill="#0f172a">Total tokens (provider-reported Δ, all attempts)</text>
   <text x="32.0" y="109.71428571428572" font-size="14" font-weight="700" fill="#0f172a">A</text>
   <text x="32.0" y="124.71428571428572" font-size="9" fill="#64748b">both / none</text>
   <rect x="180.0" y="92.0" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
@@ -39,8 +39,8 @@
   <rect x="180.0" y="400.57142857142867" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
   <rect x="180.0" y="400.57142857142867" width="120.8" height="41.42857142857143" rx="4" fill="#9be9a8"/>
   <text x="308.8" y="426.2857142857144" font-size="12.5" font-weight="600" fill="#0f172a">89,709</text>
-  <text x="180.0" y="466.0000000000001" font-size="11" fill="#64748b">API usage units, not USD. Lower is cheaper at equal success rate.</text>
-  <text x="590.0" y="78.0" font-size="17" font-weight="700" fill="#0f172a">Mean context payload per dispatch (bytes)</text>
+  <text x="180.0" y="466.0000000000001" font-size="11" fill="#64748b">API usage units, not USD; interpret with success and validity counts.</text>
+  <text x="590.0" y="78.0" font-size="17" font-weight="700" fill="#0f172a">Mean context bytes per logged turn</text>
   <text x="592.0" y="109.71428571428572" font-size="14" font-weight="700" fill="#0f172a">A</text>
   <text x="592.0" y="124.71428571428572" font-size="9" fill="#64748b">both / none</text>
   <rect x="740.0" y="92.0" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
@@ -76,7 +76,7 @@
   <rect x="740.0" y="400.57142857142867" width="238.0" height="41.42857142857143" rx="4" fill="#e2e8f0" opacity="0.45"/>
   <rect x="740.0" y="400.57142857142867" width="80.1" height="41.42857142857143" rx="4" fill="#9be9a8"/>
   <text x="828.1" y="426.2857142857144" font-size="12.5" font-weight="600" fill="#0f172a">5,017 B</text>
-  <text x="740.0" y="466.0000000000001" font-size="11" fill="#64748b">Lower means a smaller context per model call; see edge_delta pruning.</text>
+  <text x="740.0" y="466.0000000000001" font-size="11" fill="#64748b">All attempts; cumulative across dispatches within a turn.</text>
   <text x="30" y="488.0" font-size="15" font-weight="700" fill="#0f172a">Success rate per variant (valid turns)</text>
   <text x="105.7" y="518.0" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">92%</text>
   <text x="105.7" y="534.0" text-anchor="middle" font-size="11.5" fill="#64748b">11/12 valid</text>
