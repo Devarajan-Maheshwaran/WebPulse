@@ -328,7 +328,9 @@ dataset-specific scripts and ground-truth references. The four-state sensor
 gate's unit tests establish software behavior only; they do not scientifically
 validate a chosen SNR threshold. Report these limitations.
 
-## Reporting table
+## Reporting table & Results
 
-Do not fill values before running the trials. Keep raw session files privately
-and include anonymized aggregate CSVs only.
+The pre-registered 98-interaction pilot completed on 2026-12-01 (107 total logged turns, 94 protocol-valid turns). 
+Machine-readable summary: `benchmark/ablation_summary.csv`.
+Turn-by-turn rubric evaluations: `benchmark/review_labels.csv`.
+Visual chart and aggregated discussion: see the root [README.md](../README.md#pilot-ablation-results).
