@@ -65,7 +65,7 @@ Set `WEBPULSE_SKILL_MODE`:
 
 - `none`: no skill (A)
 - `raw_candidate`: load candidate without validation or compaction (B)
-- `developer`: human-authored skill, no compaction (C)
+- `developer`: developer skill baseline, no compaction (C)
 - `validated`: Gate 1 + policy-contract Gate 2 + compaction (D)
 - `candidate_compact`: compaction without validation (D1)
 - `candidate_validated`: validation without compaction (D2)
