@@ -180,7 +180,7 @@ in `benchmark/README.md`.
   empty-input turns were excluded from response-success and safety rates,
   including three system-error responses, all in B; 94 turns are
   protocol-valid under the analyzer's metadata gates.
-  Results committed in the root README ("Pilot ablation results") with
+  Results committed in the root README ("Results") with
   `benchmark/ablation_summary.csv`; `sessions/pilot/` is excluded from
   version control by the `.gitignore` update. Review labels were AI-drafted
   (deterministic fixture rules + rubric) and then **human-verified
