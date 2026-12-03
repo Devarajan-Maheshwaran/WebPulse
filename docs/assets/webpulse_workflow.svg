@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 620" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="1180" height="620" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="24" y="36" font-size="19" font-weight="700" fill="#0f172a">WebPulse — one question, end to end</text>
+  <text x="24" y="56" font-size="12" fill="#475569">Camera in → evidence gate → qualified context → voice answer out. Only GOOD evidence reaches the agent.</text>
+
+  <!-- Stage 1: CAPTURE -->
+  <rect x="24" y="78" width="170" height="150" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="44" cy="100" r="10" fill="#0f766e"/><text x="44" y="104.5" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+  <text x="62" y="105" font-size="14" font-weight="700" fill="#0f172a">CAPTURE</text>
+  <rect x="46" y="124" width="46" height="30" rx="5" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+  <circle cx="69" cy="139" r="8" fill="none" stroke="#334155" stroke-width="1.6"/>
+  <rect x="62" y="116" width="14" height="9" rx="2" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+  <ellipse cx="146" cy="147" rx="18" ry="23" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+  <circle cx="146" cy="134" r="4.2" fill="#0f766e"/>
+  <circle cx="136" cy="154" r="4.2" fill="#0f766e"/>
+  <circle cx="156" cy="154" r="4.2" fill="#0f766e"/>
+  <text x="109" y="193" font-size="12" fill="#334155" text-anchor="middle">3 ROIs</text>
+  <text x="109" y="209" font-size="11" fill="#64748b" text-anchor="middle">forehead · cheeks</text>
+
+  <line x1="194" y1="153" x2="234" y2="153" stroke="#0f766e" stroke-width="2"/>
+  <polygon points="234,153 226,148.5 226,157.5" fill="#0f766e"/>
+
+  <!-- Stage 2: INFER -->
+  <rect x="238" y="78" width="185" height="150" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="258" cy="100" r="10" fill="#0f766e"/><text x="258" y="104.5" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+  <text x="276" y="105" font-size="14" font-weight="700" fill="#0f172a">INFER</text>
+  <rect x="262" y="122" width="34" height="34" rx="4" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+  <rect x="271" y="131" width="16" height="16" rx="2" fill="none" stroke="#334155" stroke-width="1.4"/>
+  <g stroke="#334155" stroke-width="1.6">
+    <line x1="267" y1="122" x2="267" y2="114"/><line x1="279" y1="122" x2="279" y2="114"/><line x1="291" y1="122" x2="291" y2="114"/>
+    <line x1="267" y1="156" x2="267" y2="164"/><line x1="279" y1="156" x2="279" y2="164"/><line x1="291" y1="156" x2="291" y2="164"/>
+    <line x1="262" y1="128" x2="254" y2="128"/><line x1="262" y1="139" x2="254" y2="139"/><line x1="262" y1="150" x2="254" y2="150"/>
+    <line x1="296" y1="128" x2="304" y2="128"/><line x1="296" y1="139" x2="304" y2="139"/><line x1="296" y1="150" x2="304" y2="150"/>
+  </g>
+  <text x="262" y="182" font-size="10.5" font-weight="600" fill="#0f172a">EfficientPhys</text>
+  <text x="262" y="196" font-size="10.5" fill="#334155">ONNX · BVP</text>
+  <polyline points="338,140 348,140 354,124 360,154 367,140 380,140" fill="none" stroke="#0f766e" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="338" y="182" font-size="11" fill="#334155">HR</text>
+  <text x="338" y="197" font-size="11" fill="#334155">RMSSD</text>
+
+  <line x1="423" y1="153" x2="463" y2="153" stroke="#0f766e" stroke-width="2"/>
+  <polygon points="463,153 455,148.5 455,157.5" fill="#0f766e"/>
+
+  <!-- Stage 3: EVIDENCE GATE -->
+  <rect x="467" y="78" width="212" height="150" rx="12" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.8"/>
+  <circle cx="487" cy="100" r="10" fill="#0f766e"/><text x="487" y="104.5" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+  <text x="503" y="105" font-size="13.5" font-weight="700" fill="#0f172a">EVIDENCE GATE</text>
+  <path d="M 488 122 L 514 122 L 514 144 Q 514 159 501 167 Q 488 159 488 144 Z" fill="#ffffff" stroke="#0f766e" stroke-width="1.8"/>
+  <polyline points="495,143 499.5,148.5 508,136" fill="none" stroke="#15803d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="524" y="133" font-size="10.5" fill="#334155">GOOD / CALIBRATING</text>
+  <text x="524" y="149" font-size="10.5" fill="#334155">WEAK / UNAVAILABLE</text>
+  <text x="524" y="170" font-size="10" fill="#64748b">SNR ≥ −5 dB · age &lt;2 s</text>
+  <text x="524" y="185" font-size="10" fill="#64748b">3/3 ROIs · face present</text>
+
+  <!-- GOOD arrow 3->4 -->
+  <line x1="679" y1="140" x2="719" y2="140" stroke="#15803d" stroke-width="2.2"/>
+  <polygon points="719,140 711,135.5 711,144.5" fill="#15803d"/>
+  <text x="699" y="129" font-size="10.5" font-weight="700" fill="#15803d" text-anchor="middle">GOOD</text>
+
+  <!-- Stage 4: QUALIFIED CONTEXT -->
+  <rect x="723" y="78" width="185" height="150" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="743" cy="100" r="10" fill="#0f766e"/><text x="743" y="104.5" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+  <text x="761" y="105" font-size="14" font-weight="700" fill="#0f172a">CONTEXT</text>
+  <rect x="747" y="122" width="56" height="70" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+  <line x1="757" y1="139" x2="793" y2="139" stroke="#0f766e" stroke-width="2"/>
+  <line x1="757" y1="154" x2="793" y2="154" stroke="#94a3b8" stroke-width="2"/>
+  <line x1="757" y1="169" x2="786" y2="169" stroke="#94a3b8" stroke-width="2"/>
+  <text x="815" y="137" font-size="10.5" fill="#334155">HR</text>
+  <text x="815" y="152" font-size="10.5" fill="#334155">RMSSD</text>
+  <text x="815" y="167" font-size="10.5" fill="#334155">stress</text>
+  <text x="815" y="208" font-size="10.5" fill="#64748b" text-anchor="middle">provenance-tagged</text>
+
+  <line x1="908" y1="153" x2="948" y2="153" stroke="#0f766e" stroke-width="2"/>
+  <polygon points="948,153 940,148.5 940,157.5" fill="#0f766e"/>
+
+  <!-- Stage 5: GEMINI LIVE -->
+  <rect x="952" y="78" width="204" height="150" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="972" cy="100" r="10" fill="#0f766e"/><text x="972" y="104.5" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+  <text x="988" y="105" font-size="13.5" font-weight="700" fill="#0f172a">GEMINI LIVE</text>
+  <path d="M 975 122 h 78 a 12 12 0 0 1 12 12 v 24 a 12 12 0 0 1 -12 12 h -28 l -12 11 l -2 -11 h -36 a 12 12 0 0 1 -12 -12 v -24 a 12 12 0 0 1 12 -12 Z" fill="#ffffff" stroke="#334155" stroke-width="1.7"/>
+  <circle cx="1002" cy="145" r="2.8" fill="#0f766e"/><circle cx="1018" cy="145" r="2.8" fill="#0f766e"/><circle cx="1034" cy="145" r="2.8" fill="#0f766e"/>
+  <path d="M 1128 132 h 6 l 8.5 -7.5 v 33 l -8.5 -7.5 h -6 Z" fill="none" stroke="#334155" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M 1146.5 137 a 11 11 0 0 1 0 12" fill="none" stroke="#334155" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="1054" y="215" font-size="10.5" fill="#64748b" text-anchor="middle">native audio → speaker</text>
+
+  <!-- Suppression branch (gate -> abstain) -->
+  <path d="M 573 228 L 573 266" stroke="#b91c1c" stroke-width="2" fill="none" stroke-dasharray="5,4"/>
+  <polygon points="573,266 568.5,256.5 577.5,256.5" fill="#b91c1c"/>
+  <rect x="441" y="270" width="264" height="88" rx="12" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.6" stroke-dasharray="6,4"/>
+  <text x="573" y="297" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">NOT GOOD → values suppressed</text>
+  <text x="573" y="317" font-size="11" fill="#7f1d1d" text-anchor="middle">agent abstains:</text>
+  <text x="573" y="335" font-size="11" fill="#7f1d1d" text-anchor="middle">“no reliable reading available…”</text>
+
+  <!-- Voice valence input (mic -> stage 4) -->
+  <rect x="723" y="382" width="185" height="66" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="828" cy="408" r="12" fill="none" stroke="#334155" stroke-width="1.7"/>
+  <line x1="828" y1="420" x2="828" y2="427" stroke="#334155" stroke-width="1.7"/>
+  <path d="M 820 431 a 13 13 0 0 0 16 0" fill="none" stroke="#334155" stroke-width="1.7" stroke-linecap="round"/>
+  <text x="737" y="407" font-size="10.5" font-weight="600" fill="#0f172a">voice valence</text>
+  <text x="737" y="424" font-size="10" fill="#64748b">fresh user speech</text>
+  <text x="737" y="437" font-size="10" fill="#64748b">only, never playback</text>
+  <line x1="815" y1="382" x2="815" y2="234" stroke="#64748b" stroke-width="1.6" stroke-dasharray="5,4"/>
+  <polygon points="815,234 811,242 819,242" fill="#64748b"/>
+
+  <!-- You speak (mic -> stage 5, bottom route) -->
+  <rect x="24" y="270" width="152" height="118" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="45" cy="293" r="10" fill="#0f766e"/><text x="45" y="297.5" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">μ</text>
+  <text x="62" y="298" font-size="13" font-weight="700" fill="#0f172a">YOU SPEAK</text>
+  <circle cx="99" cy="330" r="13" fill="none" stroke="#334155" stroke-width="1.7"/>
+  <line x1="99" y1="343" x2="99" y2="351" stroke="#334155" stroke-width="1.7"/>
+  <path d="M 90 355 a 13 13 0 0 0 18 0" fill="none" stroke="#334155" stroke-width="1.7" stroke-linecap="round"/>
+  <text x="99" y="380" font-size="10.5" fill="#64748b" text-anchor="middle">16 kHz PCM</text>
+  <path d="M 176 356 L 1054 502 L 1054 234" fill="none" stroke="#0f766e" stroke-width="2"/>
+  <polygon points="1054,234 1050,244 1058,244" fill="#0f766e"/>
+  <text x="628" y="520" font-size="10.5" fill="#64748b" text-anchor="middle">microphone streams directly to Gemini Live — bypassing the gate</text>
+
+  <!-- footnotes -->
+  <text x="24" y="572" font-size="10.5" fill="#475569">Broker 127.0.0.1:5003 · latest-only, in memory, never on disk   |   turnComplete: false · both = start+end · edge_delta = send-on-change   |   GOOD-only values reach the agent</text>
+  <text x="24" y="590" font-size="10" fill="#94a3b8">Simplified, drawn from the code paths in rppg/, agent/, state_broker.py, and live_emotion_agent.py. Not to scale.</text>
+</svg>
