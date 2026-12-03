@@ -19,58 +19,23 @@ WebPulse is a local HCI research prototype. I built it to answer a simple questi
 
 A webcam captures your face. From the forehead and both cheeks, the pipeline extracts a blood-volume-pulse signal and derives heart rate (HR) and peak-to-peak RMSSD (a pulse-rate-variability proxy). A **deterministic evidence gate** decides whether that window of evidence is trustworthy. Only trustworthy (`GOOD`) evidence is allowed to reach the voice agent — with provenance labels; anything else freezes the measurement and the agent must say it doesn't know.
 
-<p align="center">
-  <img src="docs/assets/webpulse_architecture.svg" alt="WebPulse technical architecture: three local processes (Process 1 rPPG producer and HUD host, Process 3 in-memory state broker on 127.0.0.1:5003, Process 2 Gemini Live agent) plus the single non-local hop to Google Gemini Live over one persistent WSS; camera frames stay on the machine — only microphone PCM and provenance-tagged text cross the network" width="1100" />
-</p>
-
-*The same pipeline, drawn at wire level: every box, arrow and threshold is taken from the code — `rppg/rppg_server.py` (capture → EfficientPhys ONNX → deterministic evidence gate → 1 Hz NDJSON publish), `state_broker.py` (latest-only, in-memory, never on disk), `live_emotion_agent.py` + `agent/*.py` (microphone half-duplex guard, answer-time context rebuild, dispatch policy, skill routing), and the Gemini Live session contract (setup, `realtimeInput.audio`, `clientContent` with `turnComplete: false`, `usageMetadata` deltas). See [Architecture in depth](#architecture-in-depth) for the turn timeline and the skill/ablation mechanics.*
+```mermaid
+flowchart LR
+    C[Webcam] --> R[Face landmarks and three ROIs]
+    R --> E[EfficientPhys ONNX]
+    E --> B[Median BVP fusion]
+    B --> P[HR and PRV]
+    P --> G{Evidence gate}
+    G -->|GOOD| W[WESAD proxy]
+    G -->|otherwise| S0[Suppress values]
+    W --> M[Task-aware context builder]
+    S0 --> M
+    M --> GEM[Gemini Live WebSocket]
+    A[Microphone] --> GEM
+    GEM --> O[Native audio]
+```
 
 The broker stores the latest sanitized state; at answer time `live_emotion_agent.py` rebuilds the context instead of reusing a rolling physiology window. The `both` policy sends speech-start and speech-end snapshots; `edge_delta` sends the start snapshot and an end update only when evidence or skill selection changed, or the previous snapshot became stale. Context messages use `turnComplete: false`, so telemetry never triggers unsolicited model turns.
-
-## Architecture in depth
-
-The one-glance figure above stays honest only if the machinery underneath it is visible too. This section drills into the two questions a careful reader always asks next: **what exactly moves between modules, and how does the model get (and get steered by) its context?** Every claim below is traceable to the files named in the figure captions.
-
-### One turn, wire-level
-
-<p align="center">
-  <img src="docs/assets/webpulse_turn_anatomy.svg" alt="Wire-level sequence of one WebPulse turn: setup handshake, local VAD speech start forcing an ANSWER-TIME PHYSIOLOGY context dispatch with turnComplete false, half-duplex microphone chunks, asynchronous input transcription, skill re-check, server 300 ms endpointing, 24 kHz model audio out, the local 180 ms speech-end dispatch decision with edge_delta suppression, turnComplete book-keeping and HUD update" width="1100" />
-</p>
-
-*Sequence per turn. Two clocks race on purpose: the server endpoints on `silenceDurationMs: 300`, while the local speech-end context dispatches at `LOCAL_SPEECH_END_SECONDS = 0.18` — so evidence usually lands **before** generation starts, and the half-duplex guard (`agent/audio_gate.py`) plus the `should_dispatch_speech_end_context` check ensure it can never land **inside** an active response. Suppressed dispatches are not silent: `speech_end_context_suppressed` and `redundant_context_updates_suppressed` are counted per turn.*
-
-### How the seven ablation arms are forced
-
-<p align="center">
-  <img src="docs/assets/webpulse_skill_variants.svg" alt="Skill pipeline and ablation arms: offline candidate JSON files pass Gate 1 structural faithfulness and Gate 2 deterministic policy-contract checks, optional references are stripped by compact_skill, and render_skill emits plain background text inside the clientContent message; the table shows arms A, B, C, D, D1, D2, D3 mapped to context policy and skill mode" width="1100" />
-</p>
-
-*Skills are data, not tools — there is no function calling anywhere in this stack. A candidate must survive two deterministic gates (structural invariant check, then a four-case policy contract) before it is promoted, and even then it reaches the model as inert text framed by the system instruction. Which arm runs is decided by `WEBPULSE_SKILL_MODE` / `WEBPULSE_CONTEXT_POLICY` before the process boots; the model cannot switch arms, and the gates are structural/policy checks, not a natural-language proof — response review stays human.*
-
-### Wire map — what moves, over which channel
-
-| Hop | Transport & message shape | What moves (and where defined) |
-|---|---|---|
-| P1 → P3 | TCP `127.0.0.1:5003` · NDJSON · `{"type":"publish","state":{…}}` @ 1 Hz | `timestamp_unix`, `heart_rate`, `hrv` (RMSSD), `arousal`, `stress_state` + `stress_classifier_{source,confidence,raw_label}`, `quality_status`/`quality_reason`, `snr_db`, `roi_count`/`roi_names`, `backend_used`, `execution_provider`, `near_hr_search_limit`, `roi_hr_estimates_bpm`/`roi_hr_spread_bpm` · `rppg/rppg_server.py` `StateBrokerPublisher` (queue ≤ 2, latest-wins, daemon thread) |
-| P3 → P2 | TCP · `{"type":"subscribe"}` → immediate latest state, then one push per publish | The same state object · `state_broker.py` `StateStore` — latest-only in memory, **never written to disk** |
-| P2 ↔ P1 | TCP `127.0.0.1:5001` · NDJSON | P2 sends `hud_update` (`transcript`, `llm_response`, `valence`, `emotion_label`, `stress_label`, `roi_count`); P1 hosts the metrics broadcast + renders the overlay (`rppg/hud.py`) |
-| P2 → Gemini | WSS `…/BidiGenerateContent` · `setup` once → `setupComplete` | model `gemini-3.8-live-extended-thinking` · `responseModalities: ["AUDIO"]` · `thinkingLevel: "MEDIUM"` · voice `Puck` · `inputAudioTranscription`/`outputAudioTranscription` · `automaticActivityDetection` `{prefixPaddingMs: 20, silenceDurationMs: 300}` · `systemInstruction` = `wellness_prompt_v4_calibrated_affect` |
-| P2 → Gemini | WSS · `realtimeInput.audio` | 40 ms int16 PCM @ 16 kHz, base64 — only while the half-duplex guard passes (`agent/audio_gate.py`) |
-| P2 → Gemini | WSS · `clientContent` · `turnComplete: false` | `ANSWER-TIME PHYSIOLOGY (reason; do not answer): {…}` compact JSON, plus `ACTIVE WEBPULSE SKILL: …` when skill routing is enabled; reasons `speech_start` · `speech_end` · `intent_update` · `agent/evidence_context.py`, `agent/telemetry.py` |
-| Gemini → P2 | WSS · `serverContent` | `modelTurn.parts[].inlineData.data` (native-audio PCM 24 kHz base64 → playback FIFO → speaker) · `inputTranscription`/`outputTranscription` · `interrupted` (→ `playback.clear()`) · `generationComplete` · `turnComplete` · `goAway` |
-| Gemini → P2 | WSS · `usageMetadata` | session-cumulative snapshot; per-turn **delta** against the previous turn (`session_cumulative_snapshot_delta`) — never converted to USD |
-| P2 → disk | `sessions/session_*.json` + `.csv` | transcripts, per-dispatch audits (`reason`, UTF-8 bytes, snapshot as sent), usage deltas — local only, git-ignored |
-
-### Engineering principles the code actually enforces
-
-1. **GOOD-only physiological coupling.** The deterministic gate (`rppg/evidence_gate.py`) is the single path by which vitals may influence the agent. Non-GOOD ⇒ HR/RMSSD/arousal/stress are null in the context — never “last known value”.
-2. **Answer-time rebuild.** Context is rebuilt from `current_state` at dispatch (`max_age_seconds = 3.0`); a stale GOOD reading cannot survive in a prompt.
-3. **Telemetry is never a turn.** Every context message carries `turnComplete: false`; only user speech (server AAD, 300 ms) opens a model turn.
-4. **Half-duplex echo discipline.** While the model speaks, during queued playback, or within 0.8 s of its end, microphone chunks are drained but never forwarded, and speech-end context is suppressed rather than injected mid-response.
-5. **Provenance before numbers.** Every physiological value carries `evidence_source` (`camera_live` / `recorded_sensor_replay` / `synthetic_condition_fixture`), `evidence_reason` and `evidence_age_seconds`; missing values are null, not zero or neutral.
-6. **Signed, deduplicated dispatch.** `context_dispatch_signature` (sorted context minus age) decides whether anything changed; bytes are counted as UTF-8 of the `clientContent` JSON; telemetry commits only after `ws.send` succeeds.
-7. **Skills are gated data.** Two deterministic gates and optional-reference compaction decide what skill text (if any) is appended; selection is safety-first and quality-conditioned (`weak_signal_response` when not GOOD).
-8. **Cost accounted without price fiction.** Token deltas come from cumulative `usageMetadata`; context bytes exclude WebSocket/TLS overhead; no dollar figure is reported without independently verified pricing.
 
 ## Interface demonstrations (qualitative)
 
