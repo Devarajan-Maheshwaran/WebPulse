@@ -262,7 +262,7 @@ def get_active_skill(name, mode="validated"):
     """Load a skill under an ablation mode.
 
     raw_candidate: candidate JSON without validation or compaction (B).
-    developer: human-authored, uncompressed skill (C).
+    developer: developer skill baseline, uncompressed (C).
     candidate_compact: candidate JSON compacted without validation (D1).
     candidate_validated: candidate JSON validated but uncompressed (D2).
     validated: candidate JSON validated and compacted (D).

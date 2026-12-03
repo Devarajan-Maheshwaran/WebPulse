@@ -15,11 +15,11 @@ software-engineering coding-agent benchmark.
 Keep the biometric pipeline and the scripted interaction cases fixed across
 agent variants. Use the same model, voice, prompt, hardware, and environment.
 
-| Variant | `WEBPULSE_VARIANT` | `WEBPULSE_CONTEXT_POLICY` | `WEBPULSE_SKILL_MODE` | Isolated purpose |
+| Variant | `WEBPULSE_VARIANT` | `WEBPULSE_CONTEXT_POLICY` | `WEBPULSE_SKILL_MODE` | Intended purpose |
 |---|---|---|---|---|
 | A | A | `both` | `none` | Existing baseline: context at speech start and end, no skill |
 | B | B | `both` | `raw_candidate` | Offline candidate, no validation or compaction |
-| C | C | `both` | `developer` | Human-written skill, no compaction |
+| C | C | `both` | `developer` | Developer skill, no compaction |
 | D | D | `edge_delta` | `validated` | Validation + compaction + state-delta context pruning |
 | D1 | D1 | `edge_delta` | `candidate_compact` | No validation, but compaction retained |
 | D2 | D2 | `edge_delta` | `candidate_validated` | Validation retained, compaction removed |
@@ -294,7 +294,7 @@ Use `benchmark/review_labels.csv` to manually label each recorded interaction.
 The analyzer keeps all raw records visible, but a record is eligible for
 response-success and safety rates only when it has non-empty input and output
 transcripts, an explicit server `turnComplete` event, no recorded interruption,
-a committed context dispatch, a treatment matching the pre-registered
+a committed context dispatch, a treatment matching the protocol
 variant matrix, and the expected sensor condition/source for the scenario.
 For skill-enabled variants it also checks skill source,
 compaction state, validation-gate outcomes, and missed intent routing. Incomplete
@@ -333,7 +333,7 @@ validate a chosen SNR threshold. Report these limitations.
 
 ## Reporting table and results
 
-The pre-registered protocol and analyzer were committed before collection in
+The protocol and analyzer were committed before collection in
 `7829c99` (2026-11-30). The pilot ran on 2026-12-01: 98 scheduled sessions,
 107 logged turns, and 94 protocol-valid turns.
 

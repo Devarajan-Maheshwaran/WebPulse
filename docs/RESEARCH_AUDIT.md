@@ -82,9 +82,7 @@ the bottom of this document.
   handed to the websocket client, not TLS/WebSocket wire overhead.
 - The first-audio latency begins at local VAD detection, not the exact
   physical onset of the user's speech or cloud request dispatch.
-- No CAST-Phys/WESAD/CleanerPPG held-out dataset benchmark has been run in
-  this branch. Webcam, ONNX hardware, API quota, participant data, and
-  reference sensors are not available in the GitHub connector environment.
+- No held-out evaluation of the camera pipeline against reference physiological measurements is reported in this repository.
 
 - The WESAD stress proxy is not a validated psychological stress measurement.
   The trained classifier was trained on chest-derived WESAD features, whereas
