@@ -19,21 +19,11 @@ WebPulse is a local HCI research prototype. I built it to answer a simple questi
 
 A webcam captures your face. From the forehead and both cheeks, the pipeline extracts a blood-volume-pulse signal and derives heart rate (HR) and peak-to-peak RMSSD (a pulse-rate-variability proxy). A **deterministic evidence gate** decides whether that window of evidence is trustworthy. Only trustworthy (`GOOD`) evidence is allowed to reach the voice agent — with provenance labels; anything else freezes the measurement and the agent must say it doesn't know.
 
-```mermaid
-flowchart LR
-    C[Webcam] --> R[Face landmarks and three ROIs]
-    R --> E[EfficientPhys ONNX]
-    E --> B[Median BVP fusion]
-    B --> P[HR and PRV]
-    P --> G{Evidence gate}
-    G -->|GOOD| W[WESAD proxy]
-    G -->|otherwise| S0[Suppress values]
-    W --> M[Task-aware context builder]
-    S0 --> M
-    M --> GEM[Gemini Live WebSocket]
-    A[Microphone] --> GEM
-    GEM --> O[Native audio]
-```
+<p align="center">
+  <img src="docs/assets/webpulse_workflow.svg" alt="WebPulse pipeline: capture (webcam, three ROIs), EfficientPhys inference producing BVP/HR/RMSSD, evidence gate (GOOD vs suppressed abstain), provenance-tagged context, Gemini Live speech out; microphone streams directly to Gemini Live" width="1100" />
+</p>
+
+*The same pipeline as a simplified diagram. Every stage is drawn from the code: `rppg/capture.py` (three ROIs), `rppg/deep_engine.py` (EfficientPhys ONNX, SNR −5 dB gate, face-loss reset), `rppg/evidence_gate.py` + `agent/evidence_context.py` (GOOD-only values, freshness), `state_broker.py` (127.0.0.1:5003, latest-only), `live_emotion_agent.py` (context dispatch, `turnComplete: false`, echo-gated voice valence).*
 
 The broker stores the latest sanitized state; at answer time `live_emotion_agent.py` rebuilds the context instead of reusing a rolling physiology window. The `both` policy sends speech-start and speech-end snapshots; `edge_delta` sends the start snapshot and an end update only when evidence or skill selection changed, or the previous snapshot became stale. Context messages use `turnComplete: false`, so telemetry never triggers unsolicited model turns.
 
