@@ -318,7 +318,7 @@ Context bytes are accumulated across dispatches within each logged turn and
 averaged over all logged attempts. Tokens per success divides provider-reported
 token deltas summed over all logged attempts by successful protocol-valid turns.
 These token counts are not dollar costs. Do not report
-`C_success` in USD unless the actual model/version, modality-level billable
+$C_{\text{success}}$ in USD unless the actual model/version, modality-level billable
 usage, and applicable prices are independently verified and applied. If
 usageMetadata does not expose a cache metric, report it as unavailable.
 
