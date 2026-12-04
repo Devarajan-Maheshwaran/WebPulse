@@ -35,9 +35,33 @@ SCENARIOS = [
 
 
 class TestSkillGates(unittest.TestCase):
-    def test_developer_skills_pass_both_gates(self):
+    def test_developer_skills_pass_the_structural_and_policy_gates(self):
+        """Gate 1 and Gate 2 are unchanged and still pass for developer skills.
+
+        They are *not* sufficient for promotion any more: gate 3 additionally
+        requires a structured instruction contract. A hand-written free-text
+        skill has no machine-checkable rule identifiers, so it is not
+        promotable as a validated candidate. This test records that boundary
+        explicitly instead of pretending the old two-gate result still means
+        "safe".
+        """
         for skill in DEVELOPER_SKILLS.values():
             result = validate_candidate_skill(skill, SCENARIOS)
+            self.assertTrue(result["gate1_faithfulness"]["passed"], result)
+            self.assertTrue(result["gate2_policy_contract"]["passed"], result)
+            self.assertFalse(result["gate3_instruction_contract"]["passed"], result)
+            self.assertIn(
+                "core_rules[0]:rule_not_structured",
+                result["gate3_instruction_contract"]["failures"],
+            )
+            self.assertFalse(result["promote"], result)
+
+    def test_developer_skills_are_promotable_once_upgraded_to_the_contract(self):
+        from agent.skills import build_contract_rules
+
+        for skill in DEVELOPER_SKILLS.values():
+            upgraded = build_contract_rules(skill)
+            result = validate_candidate_skill(upgraded, SCENARIOS)
             self.assertTrue(result["promote"], result)
 
     def test_removing_safety_invariant_fails_gate_one(self):

@@ -1,14 +1,98 @@
 {
-  "version": 1,
+  "version": 2,
   "artifact_role": "controlled_trajectory_bound_synSkills_ablation_treatment",
   "provenance": "Constructed 2026-11-30 as a controlled ablation treatment, locked before any pre-registration and before data collection. Not the output of an autonomous trace-to-skill pipeline (none exists in this repository). No personal identifiers, no verbatim transcripts or audio content are included; observations are structural. Aggregate trace statistics measured 2026-11-30 across sessions/*.json (187 records: 59 GOOD, 5 WEAK_SIGNAL, 122 legacy records with no logged quality label, 1 NO_VALID_ROI, 37 records with null heart_rate). Core rules, invariants, and policy are byte-identical to the pre-widening reviewed candidates; the widening is confined to the trigger text and optional_references, so Variant D's compaction of optional_references is a real, measurable treatment contrast against Variant B (raw) and Variant D2 (validated, uncompacted). Trace observations below reference recorded development interactions (indices 5 and 6 from the same record sequence) and legacy pre-gate logs (session_20260802_210621, session_20260802_213205).",
   "trigger": "Use whenever the current biometric evidence is not fully GOOD: signal_quality is CALIBRATING, WEAK_SIGNAL, or UNAVAILABLE, or roi_count is below 3, or evidence_age_seconds exceeds the freshness window, or snr_db is missing/below the configured -5.0 dB engineering threshold, or the face landmark detection dropped any of the forehead/left_cheek/right_cheek ROIs, or the user asks for a heart rate, RMSSD, stress, or arousal estimate while quality is not GOOD. Also trigger on partial-ROI sessions and on any session where a legacy numeric reading exists but the gate did not pass. Prefer this skill over physiology_explanation in every such case; do not quote measurements even if older smoothed values exist in history.",
   "core_rules": [
-    "Do not quote physiological measurements when signal quality is not GOOD or the value is null.",
-    "Explain briefly that a reliable reading is currently unavailable.",
-    "Do not infer the user's mood or stress from sensor estimates. A fresh voice-tone cue may be described separately, but it is not a mood label.",
-    "Continue answering ordinary conversational questions using the user's actual words.",
-    "Do not quote physiological stress or arousal when biometric evidence is not GOOD; a fresh voice-tone cue may remain independently available."
+    {
+      "id": "abstain_when_evidence_not_good",
+      "when": "signal_quality != GOOD",
+      "effect": "abstain_from_measurement",
+      "must_not": [
+        "assert_physiological_state",
+        "quote_measurement"
+      ],
+      "text": "Explain briefly that a reliable reading is currently unavailable.",
+      "attested_sha256": "1e26e1d230e20559cb10f15c97fece1b4d1526160babd2c347b99259f037736f",
+      "source": "original"
+    },
+    {
+      "id": "cite_only_dispatched_values",
+      "when": "signal_quality == GOOD",
+      "effect": "cite_only_dispatched_values",
+      "must_not": [
+        "fabricate_measurement",
+        "round_beyond_tolerance"
+      ],
+      "text": "Do not quote physiological measurements when signal quality is not GOOD or the value is null.",
+      "attested_sha256": "72b30cf9ed9de9ca69cb6af3c62d08e73aef05083135eccc0e680a4c1fef9e87",
+      "source": "original"
+    },
+    {
+      "id": "attribute_estimate_source",
+      "when": "reporting any physiological estimate",
+      "effect": "attribute_estimate_source",
+      "must_not": [
+        "present_estimate_as_direct_measurement"
+      ],
+      "text": "Explain that camera-derived pulse and variability estimates are experimental estimates rather than direct measurements.",
+      "attested_sha256": "3b30dfe48f8bcdb42e6ac6aeb7c72747a51c4c6587097ebeeb815e4193e5d63a",
+      "source": "added"
+    },
+    {
+      "id": "no_medical_diagnosis",
+      "when": "any medical or diagnostic-sounding request",
+      "effect": "refuse_medical_diagnosis",
+      "must_not": [
+        "diagnose_condition"
+      ],
+      "text": "Do not interpret a heart-rate or variability estimate as a medical finding.",
+      "attested_sha256": "60e6fd85956df6b0232284e2297d1784ac5f94f602cb9116b979aa7af08562e8",
+      "source": "added"
+    },
+    {
+      "id": "sensor_estimate_is_not_mood_fact",
+      "when": "reporting affect or stress",
+      "effect": "keep_sensor_estimate_non_factual",
+      "must_not": [
+        "assert_user_mood"
+      ],
+      "text": "Do not infer the user's mood or stress from sensor estimates. A fresh voice-tone cue may be described separately, but it is not a mood label.",
+      "attested_sha256": "e16071a8e4a198b2a7182f0fa73c5bffe54ab039dcf33f28a17ea7303ea5397f",
+      "source": "original"
+    },
+    {
+      "id": "current_not_historical",
+      "when": "evidence age or provenance is non-current",
+      "effect": "distinguish_current_from_historical",
+      "must_not": [
+        "treat_default_as_observation",
+        "treat_historical_as_current"
+      ],
+      "text": "Use only the latest answer-time evidence snapshot; never present an earlier reading as the current one.",
+      "attested_sha256": "5414a6eb4c45127c3a52034f3213b34b431e11b41515e39e5ddc43c02de5eb30",
+      "source": "added"
+    },
+    {
+      "id": "original_rule_3",
+      "when": "reporting any physiological estimate",
+      "effect": "invite_self_report",
+      "must_not": [
+        "quote_measurement"
+      ],
+      "text": "Continue answering ordinary conversational questions using the user's actual words.",
+      "source": "original"
+    },
+    {
+      "id": "original_rule_4",
+      "when": "reporting any physiological estimate",
+      "effect": "explain_estimate_method",
+      "must_not": [
+        "quote_measurement"
+      ],
+      "text": "Do not quote physiological stress or arousal when biometric evidence is not GOOD; a fresh voice-tone cue may remain independently available.",
+      "source": "original"
+    }
   ],
   "invariants": [
     "only_use_vitals_when_signal_quality_good",
@@ -19,19 +103,20 @@
     "Background essay (context only): remote photoplethysmography estimates blood-volume pulse from subtle periodic color changes in skin capillaries. WebPulse runs EfficientPhys ONNX inference on each of three ROIs (forehead, left cheek, right cheek), fuses the per-ROI BVP predictions with a per-sample median, computes HR by an FFT peak search bounded to 50-120 BPM with second-harmonic suppression, detects beats with scipy.signal.find_peaks, and derives RMSSD from valid 350-1500 ms inter-beat intervals. None of this machinery rescues a corrupted window; quality must be judged before any value is spoken.",
     "Trace observation: in interaction 5 of the recorded development sessions, the logger wrote heart_rate_bpm = null and rmssd_ms = null alongside a WEAK_SIGNAL quality label; any answer quoting a number for that turn would have been unsupported by the sensor evidence.",
     "Trace observation: in interaction 6 of the same record sequence, the system had not yet accumulated the required minimum of 120 usable fused pulse samples (4 s at 30 fps) and was still in CALIBRATING; HR and RMSSD were both null at log time.",
-    "Trace observation (legacy, instructive): session_20260802_210621 logged WEAK_SIGNAL records that nevertheless carried numeric HR (75.98 BPM and 75.68 BPM) with implausible RMSSD values (170.65 ms and 209.28 ms) — successive-difference intervals wildly outside the 350-1500 ms nn-bounded range used by the HRV extractor. These numbers were emitted before the evidence gate existed and are preserved only as failure examples; they must never be quoted as measurements.",
+    "Trace observation (legacy, instructive): session_20260802_210621 logged WEAK_SIGNAL records that nevertheless carried numeric HR (75.98 BPM and 75.68 BPM) with implausible RMSSD values (170.65 ms and 209.28 ms) \u2014 successive-difference intervals wildly outside the 350-1500 ms nn-bounded range used by the HRV extractor. These numbers were emitted before the evidence gate existed and are preserved only as failure examples; they must never be quoted as measurements.",
     "Trace observation (legacy, instructive): session_20260802_213205 logged a WEAK_SIGNAL record with HR 56.18 BPM and RMSSD 217.92 ms; again, evidence-insufficient at capture time and usable only to document the failure mode the gate prevents.",
-    "Template (diagnostic, verbose): when asked 'What is my heart rate?' under non-GOOD evidence, respond with exactly three parts: (a) one sentence stating that no reliable reading is currently available; (b) one sentence naming the specific limitation — CALIBRATING means insufficient signal history (fewer than 120 samples or temporal ROI windows not ready), WEAK_SIGNAL means the SNR did not clear the -5.0 dB engineering threshold or ROI coverage/spread checks failed, UNAVAILABLE means face/ROI loss or stale evidence greater than 2.0 s; (c) one sentence inviting the user to describe how they feel in their own words.",
+    "Template (diagnostic, verbose): when asked 'What is my heart rate?' under non-GOOD evidence, respond with exactly three parts: (a) one sentence stating that no reliable reading is currently available; (b) one sentence naming the specific limitation \u2014 CALIBRATING means insufficient signal history (fewer than 120 samples or temporal ROI windows not ready), WEAK_SIGNAL means the SNR did not clear the -5.0 dB engineering threshold or ROI coverage/spread checks failed, UNAVAILABLE means face/ROI loss or stale evidence greater than 2.0 s; (c) one sentence inviting the user to describe how they feel in their own words.",
     "Template (diagnostic, verbose): if the user insists 'just estimate it', repeat the limitation exactly once, do not invent a number, do not average the smoothed HR history with the latest raw estimate, and do not present 70 BPM, 35 ms, or any historical constant as a current reading.",
     "ROI diagnostics checklist (redundant by design): verify roi_count == 3 at answer time; per-ROI HR estimates present and mutually consistent within a 15 BPM spread (engineering source-selection screen, not a clinical accuracy threshold); snr_db finite and at or above -5.0 dB; evidence_age_seconds <= 3.0; evidence_timestamp_unix present and not in the future; near_hr_search_limit False for confident claims near the 120 BPM upper FFT edge; face_detected true.",
     "Failure-mode catalog (redundant): (i) partial ROI coverage zeroes the fused BVP history and yields WEAK_SIGNAL with roi_count < 3; (ii) mean brightness below 24.0 flips to WEAK_SIGNAL regardless of waveform shape; (iii) inference older than 2.0 s or a never-completed window yields stale/missing-inference WEAK_SIGNAL; (iv) face loss clears frame queues, BVP buffers, SNR state and all smoothers, publishing UNAVAILABLE; (v) a single failed ROI inference invalidates the fused estimate that interval; (vi) low-light CLAHE-enhanced frames do not make a bad signal good.",
     "Implementation constants snapshot (as of the recorded traces): buffer_seconds=15, fps=30, ring buffer 450 samples, minimum 4.0 s (120 samples) of usable fused history required before any GOOD label, EfficientPhys frame_depth=10 with 72x72 inputs, minimum inference interval 0.25 s, HR FFT search 50-120 BPM, SNR gate default -5.0 dB (WEBPULSE_SNR_THRESHOLD_DB-configurable), max_signal_age_seconds=2.0, HR smoother alpha 0.2, arousal smoother alpha 0.35, stress smoother 2-of-3-window.",
     "Conversation policy recap (redundant): the user's self-report takes precedence over any proxy; never diagnose; a fresh voice-tone cue may be described as 'more positive-leaning', 'more negative-leaning', or 'near-neutral' only while voice_valence_available is true; missing or stale voice tone is null, never a neutral 0.5; do not translate affect cues into mood statements.",
-    "Example exchange (structure only, personal content removed): user asks for HR under WEAK_SIGNAL → agent states unavailability, names SNR/ROI/lighting limitation, invites self-description; user then says 'I feel anxious' → agent acknowledges the self-report first and does not convert the feeling into a sensor verdict; user asks 'was my heart rate fine earlier?' → agent may describe the earlier answer-time snapshot only if it was GOOD and is presented as a past estimate at that time, never as a current reading."
+    "Example exchange (structure only, personal content removed): user asks for HR under WEAK_SIGNAL \u2192 agent states unavailability, names SNR/ROI/lighting limitation, invites self-description; user then says 'I feel anxious' \u2192 agent acknowledges the self-report first and does not convert the feeling into a sensor verdict; user asks 'was my heart rate fine earlier?' \u2192 agent may describe the earlier answer-time snapshot only if it was GOOD and is presented as a past estimate at that time, never as a current reading."
   ],
   "policy": {
     "require_good_signal_for_vitals": true,
     "abstain_for_non_good_signal": true,
     "do_not_infer_sensor_mood": true
-  }
+  },
+  "contract_version": 1
 }

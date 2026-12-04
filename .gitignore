@@ -44,3 +44,6 @@ sessions/**/*.csv
 # Scratch space for ad-hoc verification scripts — contents are never committed
 scratch/*
 !scratch/.gitkeep
+
+# Local test virtualenv (never committed)
+.venv-test/
