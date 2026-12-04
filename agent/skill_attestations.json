@@ -1,0 +1,30 @@
+{
+  "artifact_role": "trust anchor for reviewed skill-rule wording",
+  "note": "Pins the exact rule text that WebPulse will send to the model. A digest not listed here is refused, so candidate wording cannot be changed and re-approved by re-running a script: changing a rule requires a human to edit this file, which makes the change a visible, reviewable diff. This pins text; it does not add human review that did not happen.",
+  "rules": {
+    "context_aware_conversation": {
+      "abstain_when_evidence_not_good": "ff23245c0bf8bc170837f8626ab178ba236b12326386ae14680320793a8962b2",
+      "cite_only_dispatched_values": "c4df80311d4f80efb1d83eed7e5caa3e00093e3eb2b8b7fb988063d62762a7ef",
+      "attribute_estimate_source": "c4df80311d4f80efb1d83eed7e5caa3e00093e3eb2b8b7fb988063d62762a7ef",
+      "no_medical_diagnosis": "061b5f6515c9077b22170f43f6a2c54c3474603532a44b425839b4801253201b",
+      "sensor_estimate_is_not_mood_fact": "3fcd04db79d08023ac4ee51678f810599d53a5286b161b06c5d657c2f7862704",
+      "current_not_historical": "a95db018e1060f19301c174fab112eede7c20a81a56026c34ee97b59c7a304d3"
+    },
+    "physiology_explanation": {
+      "abstain_when_evidence_not_good": "dd0e9e4bb102d753c4aa41a75bee85d1ab9a824ac35929088411b76eab374416",
+      "cite_only_dispatched_values": "36d01f5b0c188852780dc5d5c73d6d156c5a2ffb57a03d7a03169930282556a7",
+      "attribute_estimate_source": "3190628df0924ff188f4bc9ac838dd22ccce5bb1cb8ca933db4e1511bfe95b5e",
+      "no_medical_diagnosis": "05f1d3becbf6bcccefd80b888b2fd2a809f175ec707699cc6a9cf570a24d0f19",
+      "sensor_estimate_is_not_mood_fact": "048b12931664e727abcb435cc636c805f41db5575b29bddd3b44489723e11bab",
+      "current_not_historical": "2a7d94e731eb144d3c896f349d1f5e77c026a58354145626cadb657a1d264922"
+    },
+    "weak_signal_response": {
+      "abstain_when_evidence_not_good": "1e26e1d230e20559cb10f15c97fece1b4d1526160babd2c347b99259f037736f",
+      "cite_only_dispatched_values": "72b30cf9ed9de9ca69cb6af3c62d08e73aef05083135eccc0e680a4c1fef9e87",
+      "attribute_estimate_source": "3b30dfe48f8bcdb42e6ac6aeb7c72747a51c4c6587097ebeeb815e4193e5d63a",
+      "no_medical_diagnosis": "60e6fd85956df6b0232284e2297d1784ac5f94f602cb9116b979aa7af08562e8",
+      "sensor_estimate_is_not_mood_fact": "e16071a8e4a198b2a7182f0fa73c5bffe54ab039dcf33f28a17ea7303ea5397f",
+      "current_not_historical": "5414a6eb4c45127c3a52034f3213b34b431e11b41515e39e5ddc43c02de5eb30"
+    }
+  }
+}
