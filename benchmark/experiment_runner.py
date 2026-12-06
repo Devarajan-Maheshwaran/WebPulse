@@ -208,19 +208,28 @@ def preflight(cells):
     return problems
 
 
-def apply_condition_fixture(condition, *, host="127.0.0.1", port=5003):
-    """Publish one controlled sensor state so the agent has evidence to read."""
+def apply_condition_fixture(condition, *, host="127.0.0.1", port=5003,
+                            good_state=None):
+    """Publish one controlled sensor state so the agent has evidence to read.
+
+    The GOOD condition replays a previously recorded camera snapshot supplied by
+    the caller; it is never synthesised, because inventing a GOOD reading would
+    fabricate the evidence the experiment is about.
+    """
     from benchmark.sensor_state_replay import (
         make_condition_fixture, publish_state,
     )
 
     if condition == "good":
-        raise RuntimeError(
-            "condition 'good' needs a recorded GOOD camera snapshot; pass "
-            "--good-session-file and --good-record-index from "
-            "`python -m benchmark.sensor_state_replay --list-good-sources`"
-        )
-    state = make_condition_fixture(condition)
+        if not good_state:
+            raise RuntimeError(
+                "condition 'good' needs a recorded GOOD camera snapshot; pass "
+                "--good-session-file and --good-record-index from "
+                "`python -m benchmark.sensor_state_replay --list-good-sources`"
+            )
+        state = make_condition_fixture("good", recorded_good_state=good_state)
+    else:
+        state = make_condition_fixture(condition)
     publish_state(state, host=host, port=port)
     return True
 
@@ -305,6 +314,33 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
     }
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
+    good_state = None
+    if not dry_run and any(cell["condition"] == "good" for cell in cells):
+        from benchmark.sensor_state_replay import load_recorded_good_state
+
+        if not good_session_file or good_record_index is None:
+            raise SystemExit(
+                "This design includes GOOD turns but no recorded GOOD snapshot "
+                "was supplied.\n  Find one with: "
+                "python -m benchmark.sensor_state_replay --list-good-sources\n"
+                "  Then pass --good-session-file and --good-record-index."
+            )
+        # Validated now, not after the first 18 turns have run.
+        good_state = load_recorded_good_state(
+            good_session_file, good_record_index)
+        manifest["good_seed"] = {
+            "session_file": str(good_session_file),
+            "record_index": good_record_index,
+            "heart_rate": good_state.get("heart_rate"),
+            "rmssd": good_state.get("hrv"),
+            "roi_hr_spread_bpm": good_state.get("roi_hr_spread_bpm"),
+            "source_backend": good_state.get("replay_source_backend"),
+            "source_capture_timestamp": good_state.get(
+                "replay_source_capture_timestamp"),
+            "evidence_source_after_replay": good_state.get("evidence_source"),
+        }
+        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
     problems = preflight(cells) if not dry_run else []
     if problems:
         manifest["preflight_problems"] = problems
@@ -317,9 +353,10 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
     completed_cells = 0
     try:
         for replicate_index, cell in enumerate(cells, start=1):
-            if not dry_run and cell["condition"] != "good":
+            if not dry_run:
                 try:
-                    apply_condition_fixture(cell["condition"], port=port)
+                    apply_condition_fixture(
+                        cell["condition"], port=port, good_state=good_state)
                 except Exception as exc:
                     attempts.append(Attempt(
                         cell_id=cell["cell_id"], treatment=cell["treatment"],

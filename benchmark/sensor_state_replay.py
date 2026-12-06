@@ -67,6 +67,11 @@ def load_recorded_good_state(
     path = Path(session_file)
     with path.open("r", encoding="utf-8") as handle:
         session = json.load(handle)
+    if not isinstance(session, dict):
+        raise ValueError(
+            f"Session file {path} is a JSON {type(session).__name__}, not a "
+            "session object; it cannot contain replay sources."
+        )
 
     records = session.get("records") or []
     if record_index < 1 or record_index > len(records):
@@ -246,7 +251,13 @@ def list_recorded_good_sources(session_dir="sessions"):
         try:
             with path.open("r", encoding="utf-8") as handle:
                 session = json.load(handle)
+            # Run-order manifests and other auxiliary files are JSON arrays or
+            # objects without records; skip them instead of failing the scan.
+            if not isinstance(session, dict):
+                continue
             records = session.get("records") or []
+            if not isinstance(records, list):
+                continue
             for record_index in range(1, len(records) + 1):
                 try:
                     state = load_recorded_good_state(path, record_index)
