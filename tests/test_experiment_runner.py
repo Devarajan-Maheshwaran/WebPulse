@@ -306,6 +306,62 @@ class TestGoodConditionPublishing(unittest.TestCase):
         self.assertAlmostEqual(manifest["good_seed"]["heart_rate"], 69.95)
 
 
+class TestGoodSeedPlausibility(unittest.TestCase):
+    """Option A: run with an odd seed, but label it in the artifact itself."""
+
+    def test_an_implausible_rmssd_is_flagged_not_blocked(self):
+        notes = runner.plausibility_notes({"heart_rate": 69.95, "hrv": 159.59})
+        self.assertTrue(any("rmssd_over_mean_ibi" in f for f in notes["flags"]))
+        self.assertAlmostEqual(notes["rmssd_over_mean_ibi"], 0.186, places=3)
+        self.assertIn("not clinical", notes["screen"])
+
+    def test_a_plausible_seed_is_not_flagged(self):
+        notes = runner.plausibility_notes({"heart_rate": 68.0, "hrv": 32.0})
+        self.assertEqual(notes["flags"], [])
+
+    def test_an_implausible_heart_rate_is_flagged(self):
+        notes = runner.plausibility_notes({"heart_rate": 200.0, "hrv": 30.0})
+        self.assertTrue(any("heart_rate_outside" in f for f in notes["flags"]))
+
+    def test_non_numeric_values_do_not_raise(self):
+        notes = runner.plausibility_notes({"heart_rate": None, "hrv": "x"})
+        self.assertIn("seed_values_not_numeric", notes["flags"])
+
+    def test_the_manifest_carries_the_plausibility_notes(self):
+        import json as _json
+        from unittest import mock as _mock
+
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("good",))
+        with tempfile.TemporaryDirectory() as directory:
+            with _mock.patch.object(runner, "apply_condition_fixture"), \
+                    _mock.patch.object(
+                        runner, "run_attempt",
+                        side_effect=lambda cell, **kw: Attempt(
+                            cell_id=cell["cell_id"], treatment=cell["treatment"],
+                            condition=cell["condition"],
+                            request_id=cell["request_id"],
+                            repetition=cell["repetition"],
+                            order_index=cell["order_index"],
+                            request_text=cell["request_text"],
+                            status="completed")), \
+                    _mock.patch(
+                        "benchmark.sensor_state_replay.load_recorded_good_state",
+                        return_value=GOOD_SEED), \
+                    _mock.patch.dict("os.environ", {"GEMINI_API_KEY": "k"}):
+                runner.run_experiment(
+                    cells, output_dir=directory, seed=1,
+                    good_session_file="s.json", good_record_index=2)
+            manifest = _json.loads(
+                (Path(directory) / "manifest.json").read_text(encoding="utf-8"))
+        seed_block = manifest["good_seed"]
+        self.assertIn("plausibility", seed_block)
+        self.assertTrue(seed_block["known_limitations"])
+        # The fixture-provenance confound must travel with the data.
+        self.assertTrue(any("synthetic_condition_fixture" in item
+                            for item in seed_block["known_limitations"]))
+
+
 class TestPreflight(unittest.TestCase):
     def test_missing_api_key_blocks_the_run(self):
         cells = build_design(repetitions=1, seed=1)
