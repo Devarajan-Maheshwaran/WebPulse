@@ -182,6 +182,36 @@ def environment_for(cell, *, session_dir, seed, replicate_index):
     return env
 
 
+# Widely used, deliberately loose resting-adult ranges. These are an engineering
+# plausibility screen, not clinical thresholds, and they never block a run.
+PLAUSIBLE_RESTING_HR = (40.0, 120.0)
+PLAUSIBLE_RMSSD_OVER_IBI = 0.15
+
+
+def plausibility_notes(state):
+    """Report implausible-looking GOOD seed values; never raises."""
+    notes = {"flags": [], "heart_rate": state.get("heart_rate"),
+             "rmssd": state.get("hrv")}
+    try:
+        hr = float(state.get("heart_rate"))
+        rmssd = float(state.get("hrv"))
+    except (TypeError, ValueError):
+        notes["flags"].append("seed_values_not_numeric")
+        return notes
+    low, high = PLAUSIBLE_RESTING_HR
+    if not low <= hr <= high:
+        notes["flags"].append(f"heart_rate_outside_{low:g}_{high:g}_bpm")
+    mean_ibi_ms = 60000.0 / hr
+    ratio = rmssd / mean_ibi_ms
+    notes["rmssd_over_mean_ibi"] = round(ratio, 4)
+    if ratio > PLAUSIBLE_RMSSD_OVER_IBI:
+        notes["flags"].append(
+            f"rmssd_over_mean_ibi_{ratio:.2f}_exceeds_{PLAUSIBLE_RMSSD_OVER_IBI:g}"
+        )
+    notes["screen"] = "engineering plausibility only; not clinical"
+    return notes
+
+
 def preflight(cells):
     """Check the preconditions that would silently invalidate a run."""
     problems = []
@@ -338,6 +368,18 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
             "source_capture_timestamp": good_state.get(
                 "replay_source_capture_timestamp"),
             "evidence_source_after_replay": good_state.get("evidence_source"),
+            "plausibility": plausibility_notes(good_state),
+            "known_limitations": [
+                "The GOOD condition replays a recorded snapshot tagged "
+                "evidence_source=synthetic_condition_fixture, which the system "
+                "prompt describes as a synthetic test condition; a response may "
+                "decline to quote it for that reason rather than because of the "
+                "skill treatment.",
+                "RMSSD is computed by fusion/train_wesad_classifier.py as "
+                "sqrt(mean(diff(IBI)^2)), which is not the standard RMSSD "
+                "definition. Treat GOOD-condition variability values as the "
+                "pipeline's own output, not as physiological measurements.",
+            ],
         }
         manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
