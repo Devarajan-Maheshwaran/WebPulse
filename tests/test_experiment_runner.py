@@ -87,6 +87,19 @@ class TestEnvironment(unittest.TestCase):
                             env_b["WEBPULSE_SESSION_DIR"])
 
 
+GOOD_SEED = {
+    "heart_rate": 69.95, "hrv": 159.59, "arousal": 0.4,
+    "stress_state": "NORMAL", "face_detected": True,
+    "quality_status": "GOOD", "quality_reason": "replayed",
+    "roi_count": 3, "roi_names": ["a", "b", "c"],
+    "backend_used": "sensor_replay",
+    "evidence_source": "recorded_sensor_replay",
+    "evidence_fixture_id": "recorded_good_x_2",
+    "timestamp_unix": 1_870_000_000.0, "timestamp": "x",
+    "replay_source_backend": "efficientphys_onnx",
+}
+
+
 class TestAttemptAccounting(unittest.TestCase):
     def make(self, status, treatment="C", condition="good"):
         return Attempt(cell_id="x", treatment=treatment, condition=condition,
@@ -140,9 +153,14 @@ class TestAttemptAccounting(unittest.TestCase):
                 return FakeCompleted(0 if len(calls) % 2 else 1)
 
             with mock.patch.object(runner.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(runner, "apply_condition_fixture"), \
+                    mock.patch(
+                        "benchmark.sensor_state_replay.load_recorded_good_state",
+                        return_value=GOOD_SEED), \
                     mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
                 summary = runner.run_experiment(
-                    cells, output_dir=directory, seed=1, dry_run=False)
+                    cells, output_dir=directory, seed=1, dry_run=False,
+                    good_session_file="s.json", good_record_index=2)
             self.assertEqual(summary["attempts_total"], 4)
             self.assertEqual(summary["by_status"].get("completed"), 2)
             self.assertEqual(summary["by_status"].get("failed"), 2)
@@ -172,9 +190,15 @@ class TestAttemptAccounting(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.object(runner.subprocess, "run", side_effect=boom), \
+                    mock.patch.object(runner, "apply_condition_fixture"), \
+                    mock.patch(
+                        "benchmark.sensor_state_replay.load_recorded_good_state",
+                        return_value=GOOD_SEED), \
                     mock.patch.dict("os.environ", {"GEMINI_API_KEY": "k"}):
                 with self.assertRaises(KeyboardInterrupt):
-                    runner.run_experiment(cells, output_dir=directory, seed=1)
+                    runner.run_experiment(
+                        cells, output_dir=directory, seed=1,
+                        good_session_file="s.json", good_record_index=2)
             partial = json.loads(
                 (Path(directory) / "attempt_summary.partial.json")
                 .read_text(encoding="utf-8"))
@@ -195,6 +219,91 @@ class TestAttemptAccounting(unittest.TestCase):
         # must refuse rather than invent one.
         with self.assertRaises(RuntimeError):
             runner.apply_condition_fixture("good")
+
+
+class TestGoodConditionPublishing(unittest.TestCase):
+    """Regression: the GOOD snapshot was accepted but never published."""
+
+    def test_good_without_a_seed_is_an_explicit_error(self):
+        with self.assertRaises(RuntimeError):
+            runner.apply_condition_fixture("good")
+
+    def test_good_with_a_seed_publishes_the_recorded_values(self):
+        published = {}
+
+        def fake_publish(state, **kwargs):
+            published.update(state)
+
+        seed = {
+            "heart_rate": 69.95, "hrv": 159.59, "arousal": 0.4,
+            "stress_state": "NORMAL", "face_detected": True,
+            "quality_status": "GOOD", "quality_reason": "replayed",
+            "roi_count": 3, "roi_names": ["forehead", "left_cheek", "right_cheek"],
+            "backend_used": "sensor_replay",
+            "evidence_source": "recorded_sensor_replay",
+            "evidence_fixture_id": "recorded_good_x_2",
+            "timestamp_unix": 1_870_000_000.0, "timestamp": "x",
+            "replay_source_backend": "efficientphys_onnx",
+        }
+        with mock.patch(
+            "benchmark.sensor_state_replay.publish_state", side_effect=fake_publish
+        ):
+            runner.apply_condition_fixture("good", good_state=seed)
+        self.assertAlmostEqual(published["heart_rate"], 69.95)
+        self.assertAlmostEqual(published["hrv"], 159.59)
+        self.assertEqual(published["quality_status"], "GOOD")
+        self.assertEqual(published["evidence_source"], "recorded_sensor_replay")
+
+    def test_a_good_design_without_a_seed_is_refused_before_any_run(self):
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("good",))
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(runner.subprocess, "run") as fake_run, \
+                    mock.patch.dict("os.environ", {"GEMINI_API_KEY": "k"}):
+                with self.assertRaises(SystemExit):
+                    runner.run_experiment(cells, output_dir=directory, seed=1)
+            fake_run.assert_not_called()
+
+    def test_the_manifest_records_the_good_seed(self):
+        import json as _json
+        from unittest import mock as _mock
+
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("good",))
+        seed = {
+            "heart_rate": 69.95, "hrv": 159.59, "arousal": 0.4,
+            "stress_state": "NORMAL", "face_detected": True,
+            "quality_status": "GOOD", "quality_reason": "replayed",
+            "roi_count": 3, "roi_names": ["a", "b", "c"],
+            "backend_used": "sensor_replay",
+            "evidence_source": "recorded_sensor_replay",
+            "evidence_fixture_id": "recorded_good_x_2",
+            "timestamp_unix": 1_870_000_000.0, "timestamp": "x",
+            "replay_source_backend": "efficientphys_onnx",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            with _mock.patch.object(runner, "apply_condition_fixture"), \
+                    _mock.patch.object(
+                        runner, "run_attempt",
+                        side_effect=lambda cell, **kw: Attempt(
+                            cell_id=cell["cell_id"], treatment=cell["treatment"],
+                            condition=cell["condition"],
+                            request_id=cell["request_id"],
+                            repetition=cell["repetition"],
+                            order_index=cell["order_index"],
+                            request_text=cell["request_text"],
+                            status="completed")), \
+                    _mock.patch(
+                        "benchmark.sensor_state_replay.load_recorded_good_state",
+                        return_value=seed), \
+                    _mock.patch.dict("os.environ", {"GEMINI_API_KEY": "k"}):
+                runner.run_experiment(
+                    cells, output_dir=directory, seed=1,
+                    good_session_file="s.json", good_record_index=2)
+            manifest = _json.loads(
+                (Path(directory) / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["good_seed"]["record_index"], 2)
+        self.assertAlmostEqual(manifest["good_seed"]["heart_rate"], 69.95)
 
 
 class TestPreflight(unittest.TestCase):
