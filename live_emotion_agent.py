@@ -540,6 +540,7 @@ class GeminiLiveEmotionAgent:
         hud_task = asyncio.create_task(self.hud.run())
         replay_finished = False
         replay_timeout = False
+        replay_aborted = False
         try:
             self._connection_attempts = 0
             self._websocket_disconnects = 0
@@ -563,13 +564,17 @@ class GeminiLiveEmotionAgent:
                     self._websocket_disconnects += 1
                     close_code = getattr(exc, "code", None)
                     close_reason = getattr(exc, "reason", None)
+                    retry_note = (
+                        "Aborting replay attempt."
+                        if self._input_mode == INPUT_MODE_TEXT else "Retrying in 2s."
+                    )
                     print(
                         "[Live Agent] Session disconnected: "
                         f"{type(exc).__name__}: {exc}; "
                         f"close_code={close_code}; close_reason={close_reason!r}; "
                         f"attempt={self._connection_attempts}; "
                         f"disconnects={self._websocket_disconnects}. "
-                        "Retrying in 2s."
+                        f"{retry_note}"
                     )
                     if str(exc) == "replay_turn_complete":
                         print("[Live Agent] Replay turn finished; closing session.")
@@ -580,6 +585,13 @@ class GeminiLiveEmotionAgent:
                         # unattempted turn must never be recorded as complete.
                         replay_timeout = True
                         print(f"[Live Agent] Replay session ended: {exc}")
+                        break
+                    if self._input_mode == INPUT_MODE_TEXT:
+                        # One fixed request per session: an unexpected error
+                        # must not re-dispatch it. Abort the attempt and let the
+                        # exit code record the failure instead of looping.
+                        replay_aborted = True
+                        print(f"[Live Agent] Replay session aborted: {exc}")
                         break
                     await asyncio.sleep(2.0)
         finally:
@@ -594,7 +606,7 @@ class GeminiLiveEmotionAgent:
             if summary:
                 print(f"[Session Logger] Exported session -> {summary['json_path']} & {summary['csv_path']}")
         if self._input_mode == INPUT_MODE_TEXT:
-            if replay_timeout or not replay_finished:
+            if replay_timeout or replay_aborted or not replay_finished:
                 raise SystemExit(2)
 
     async def _wait_for_setup(self, ws):
@@ -1334,6 +1346,12 @@ class GeminiLiveEmotionAgent:
                     )
                     if self._latest_usage_snapshot is not None:
                         self._usage_at_previous_turn = dict(self._latest_usage_snapshot)
+                    # Text-replay mode runs without a microphone object, so the
+                    # mic counters must not be dereferenced unconditionally.
+                    dropped_chunks = (
+                        self.microphone.dropped_audio_chunks
+                        if self.microphone is not None else 0
+                    )
                     interaction_metadata = dict(self._interaction_telemetry)
                     interaction_metadata.update({
                         "first_audio_after_local_vad_ms": self._first_audio_latency_ms,
@@ -1341,9 +1359,9 @@ class GeminiLiveEmotionAgent:
                         "input_transcript_missing": not bool(self._input_text.strip()),
                         "response_transcript_missing": not bool(self._output_text.strip()),
                         "detected_user_task": detect_user_task(self._input_text),
-                        "mic_dropped_chunks_total": self.microphone.dropped_audio_chunks,
+                        "mic_dropped_chunks_total": dropped_chunks,
                         "mic_dropped_chunks_during_turn": (
-                            self.microphone.dropped_audio_chunks
+                            dropped_chunks
                             - interaction_metadata.get("mic_dropped_chunks_at_turn_start", 0)
                         ),
                         "connection_attempts": self._connection_attempts,

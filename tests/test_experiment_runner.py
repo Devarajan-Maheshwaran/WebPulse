@@ -7,6 +7,8 @@ otherwise creep in.
 
 import json
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -357,9 +359,183 @@ class TestGoodSeedPlausibility(unittest.TestCase):
         seed_block = manifest["good_seed"]
         self.assertIn("plausibility", seed_block)
         self.assertTrue(seed_block["known_limitations"])
-        # The fixture-provenance confound must travel with the data.
-        self.assertTrue(any("synthetic_condition_fixture" in item
+        # The fixture-provenance confound must travel with the data, and it is
+        # the recorded-replay tag, never the synthetic-fixture one.
+        self.assertTrue(any("recorded_sensor_replay" in item
                             for item in seed_block["known_limitations"]))
+        self.assertFalse(any("synthetic_condition_fixture" in item
+                             for item in seed_block["known_limitations"]))
+
+
+class TestFixtureFailureAccounting(unittest.TestCase):
+    """A fixture that cannot be published is an excluded attempt, not a gap."""
+
+    def test_fixture_failures_reach_the_attempt_log_and_the_summary(self):
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("weak",))
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(
+                    runner, "apply_condition_fixture",
+                    side_effect=ConnectionRefusedError("broker down")), \
+                    mock.patch.object(runner, "run_attempt") as no_attempt, \
+                    mock.patch.dict("os.environ", {"GEMINI_API_KEY": "k"}):
+                summary = runner.run_experiment(
+                    cells, output_dir=directory, seed=1)
+            logged = [json.loads(line) for line in
+                      (Path(directory) / "attempts.jsonl").read_text(
+                          encoding="utf-8").splitlines() if line.strip()]
+        self.assertEqual(no_attempt.call_count, 0)
+        self.assertEqual(len(logged), len(cells))
+        self.assertTrue(all(row["status"] == "excluded" for row in logged))
+        self.assertTrue(all(row["exclusion_reason"] == "fixture_publish_failed"
+                            for row in logged))
+        self.assertEqual(summary["scheduled"], len(cells))
+        self.assertEqual(summary["attempted"], len(cells))
+        self.assertEqual(summary["by_status"], {"excluded": len(cells)})
+
+    def test_each_exclusion_is_logged_once_and_kept_by_the_analyzer(self):
+        from benchmark import analyse_run
+
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("weak",))
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(
+                    runner, "apply_condition_fixture",
+                    side_effect=ConnectionRefusedError("broker down")), \
+                    mock.patch.object(runner, "run_attempt") as no_attempt, \
+                    mock.patch.dict("os.environ", {"GEMINI_API_KEY": "k"}):
+                runner.run_experiment(cells, output_dir=directory, seed=1)
+            lines = [line for line in
+                     (Path(directory) / "attempts.jsonl").read_text(
+                         encoding="utf-8").splitlines() if line.strip()]
+            report = analyse_run.analyse(directory)
+        self.assertEqual(no_attempt.call_count, 0)
+        ids = [json.loads(line)["cell_id"] for line in lines]
+        self.assertEqual(len(ids), len(cells))
+        self.assertEqual(sorted(ids), sorted({c["cell_id"] for c in cells}))
+        self.assertEqual(len(ids), len(set(ids)))
+        # The analyzer keeps every excluded cell in the denominator.
+        self.assertEqual(report["attempts"]["scheduled"], len(cells))
+        self.assertEqual(report["attempts"]["no_turn_logged"], len(cells))
+        self.assertFalse(report["attempts"].get("turn_logged", 0))
+        self.assertEqual(sum(row["attempted"] for row in report["table"]),
+                         len(cells))
+        self.assertEqual(sum(row["turns_logged"] for row in report["table"]), 0)
+
+
+class TestGoodProvenanceDisclosure(unittest.TestCase):
+    """The manifest must describe the tag the GOOD fixture really publishes.
+
+    This walks the actual path: make_condition_fixture -> build_evidence_context
+    -> the manifest note. The label itself is not changed here.
+    """
+
+    def _context(self):
+        from agent.evidence_context import build_evidence_context
+        from benchmark.sensor_state_replay import make_condition_fixture
+
+        state = make_condition_fixture(
+            "good", now_unix=1_870_000_001.0, recorded_good_state=GOOD_SEED)
+        return build_evidence_context(state, now_unix=1_870_000_001.5)
+
+    def _manifest(self):
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("good",))
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(runner, "apply_condition_fixture"), \
+                    mock.patch.object(
+                        runner, "run_attempt",
+                        side_effect=lambda cell, **kw: Attempt(
+                            cell_id=cell["cell_id"], treatment=cell["treatment"],
+                            condition=cell["condition"],
+                            request_id=cell["request_id"],
+                            repetition=cell["repetition"],
+                            order_index=cell["order_index"],
+                            request_text=cell["request_text"],
+                            status="completed")), \
+                    mock.patch(
+                        "benchmark.sensor_state_replay.load_recorded_good_state",
+                        return_value=GOOD_SEED), \
+                    mock.patch.dict("os.environ", {"GEMINI_API_KEY": "k"}):
+                runner.run_experiment(
+                    cells, output_dir=directory, seed=1,
+                    good_session_file="s.json", good_record_index=2)
+            return json.loads(
+                (Path(directory) / "manifest.json").read_text(encoding="utf-8"))
+
+    def test_the_disclosed_tag_is_what_the_fixture_publishes(self):
+        context = self._context()
+        self.assertEqual(context["signal_quality"], "GOOD")
+        self.assertEqual(context["evidence_source"], "recorded_sensor_replay")
+        manifest = self._manifest()
+        limitations = " ".join(manifest["good_seed"]["known_limitations"])
+        self.assertIn(f"evidence_source={context['evidence_source']}", limitations)
+        self.assertEqual(manifest["good_seed"]["evidence_source_after_replay"],
+                         context["evidence_source"])
+
+    def test_good_is_not_described_as_a_synthetic_fixture(self):
+        limitations = " ".join(
+            self._manifest()["good_seed"]["known_limitations"])
+        self.assertNotIn("synthetic_condition_fixture", limitations)
+
+    def test_the_replay_label_limitation_is_retained(self):
+        limitations = " ".join(
+            self._manifest()["good_seed"]["known_limitations"]).lower()
+        self.assertIn("historical", limitations)
+        self.assertIn("may decline to quote", limitations)
+
+
+class TestRmssdDisclosure(unittest.TestCase):
+    """The manifest must describe RMSSD as what rppg/hrv.py actually computes.
+
+    RMSSD is the root mean square of successive differences of consecutive
+    beat-to-beat intervals. The pipeline uses that definition; the disclosure
+    may describe measurement limits, but must not call the formula
+    non-standard and must not attribute it to the training script.
+    """
+
+    def _manifest_limitations(self):
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("good",))
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(runner, "apply_condition_fixture"), \
+                    mock.patch.object(
+                        runner, "run_attempt",
+                        side_effect=lambda cell, **kw: Attempt(
+                            cell_id=cell["cell_id"], treatment=cell["treatment"],
+                            condition=cell["condition"],
+                            request_id=cell["request_id"],
+                            repetition=cell["repetition"],
+                            order_index=cell["order_index"],
+                            request_text=cell["request_text"],
+                            status="completed")), \
+                    mock.patch(
+                        "benchmark.sensor_state_replay.load_recorded_good_state",
+                        return_value=GOOD_SEED), \
+                    mock.patch.dict("os.environ", {"GEMINI_API_KEY": "k"}):
+                runner.run_experiment(
+                    cells, output_dir=directory, seed=1,
+                    good_session_file="s.json", good_record_index=2)
+            manifest = json.loads(
+                (Path(directory) / "manifest.json").read_text(encoding="utf-8"))
+        return " ".join(manifest["good_seed"]["known_limitations"]).lower()
+
+    def test_the_formula_is_not_described_as_non_standard(self):
+        limitations = self._manifest_limitations()
+        self.assertNotIn("non-standard", limitations)
+        self.assertNotIn("nonstandard", limitations)
+        self.assertNotIn("not the standard", limitations)
+
+    def test_the_disclosure_names_the_standard_definition_and_its_source(self):
+        limitations = self._manifest_limitations()
+        self.assertIn("root mean square of successive differences", limitations)
+        self.assertIn("rppg/hrv.py", limitations)
+        self.assertIn("standard rmssd definition", limitations)
+
+    def test_measurement_limits_are_still_disclosed(self):
+        limitations = self._manifest_limitations()
+        self.assertIn("peak detection", limitations)
+        self.assertIn("350-1500 ms", limitations)
 
 
 class TestPreflight(unittest.TestCase):
@@ -384,6 +560,75 @@ class TestMutationSeparation(unittest.TestCase):
         from agent.skill_mutations import MUTATIONS
         for mutation_id in MUTATIONS:
             self.assertNotIn(mutation_id, runner.TREATMENTS)
+
+
+class TestFixtureRepublisher(unittest.TestCase):
+    """Regression: the GOOD fixture aged out before the agent read it.
+
+    On the real runner path the fixture was published before the child process
+    started; Python import plus the websocket handshake took ~9 s, so the
+    answer-time snapshot was stale and every GOOD turn was dispatched as
+    UNAVAILABLE evidence.
+    """
+
+    def test_it_republishes_while_the_attempt_runs(self):
+        with mock.patch.object(runner, "apply_condition_fixture") as publish:
+            with runner.FixtureRepublisher(
+                    "good", port=1, interval=0.02) as publisher:
+                time.sleep(0.1)
+        self.assertGreaterEqual(publish.call_count, 2)
+        self.assertGreaterEqual(publisher.publish_count, 2)
+        self.assertIsNone(publisher.error)
+        self.assertFalse(publisher._thread.is_alive())
+
+    def test_a_publish_error_is_recorded_and_stops_the_loop(self):
+        with mock.patch.object(
+                runner, "apply_condition_fixture",
+                side_effect=RuntimeError("broker down")):
+            with runner.FixtureRepublisher("good", interval=0.01) as publisher:
+                time.sleep(0.05)
+        self.assertIn("broker down", publisher.error)
+        self.assertFalse(publisher._thread.is_alive())
+
+    def test_the_republisher_runs_while_the_child_process_is_running(self):
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("good",))
+        observed = []
+
+        class FakeCompleted:
+            returncode = 0
+            stdout = "ok"
+            stderr = ""
+
+        def fake_run(*args, **kwargs):
+            observed.append(any(
+                thread.name == "fixture_republisher"
+                for thread in threading.enumerate()))
+            return FakeCompleted()
+
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(runner.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(runner, "apply_condition_fixture"), \
+                mock.patch(
+                    "benchmark.sensor_state_replay.load_recorded_good_state",
+                    return_value=GOOD_SEED), \
+                mock.patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
+            summary = runner.run_experiment(
+                cells, output_dir=directory, seed=1, dry_run=False,
+                good_session_file="s.json", good_record_index=2)
+
+        self.assertEqual(len(observed), 4)
+        self.assertTrue(all(observed))
+        self.assertEqual(summary["fixture_republish_failures"], [])
+
+    def test_a_dry_run_never_starts_a_republisher(self):
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("good",))
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(runner, "apply_condition_fixture") as publish:
+            runner.run_experiment(cells, output_dir=directory, seed=1,
+                                  dry_run=True)
+        publish.assert_not_called()
 
 
 if __name__ == "__main__":

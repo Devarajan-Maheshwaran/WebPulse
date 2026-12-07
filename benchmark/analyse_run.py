@@ -217,6 +217,30 @@ def write_csv(table, path):
     return path
 
 
+def declared_schedule(manifest):
+    """Return (scheduled_count, source); count is None when unknown.
+
+    The manifest is the only record of what was scheduled before the run
+    started. The attempt log records outcomes, so counting its lines cannot
+    tell a short schedule from an interrupted one, and a cell with no line may
+    still have started without writing an outcome. Only a non-negative integer
+    is trusted; anything else is reported as unknown.
+    """
+    if not isinstance(manifest, dict):
+        return None, "unknown"
+    for container, key, source in (
+        (manifest.get("design"), "attempted_cells",
+         "manifest.design.attempted_cells"),
+        (manifest, "scheduled", "manifest.scheduled"),
+    ):
+        if not isinstance(container, dict):
+            continue
+        value = container.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+            return value, source
+    return None, "unknown"
+
+
 def analyse(run_dir):
     run_dir = Path(run_dir)
     rows, attempts, duplicates = join(run_dir)
@@ -231,13 +255,26 @@ def analyse(run_dir):
         except json.JSONDecodeError:
             manifest = {}
 
+    scheduled, scheduled_source = declared_schedule(manifest)
+
     report = {
         "run_dir": str(run_dir),
         "seed": manifest.get("seed"),
         "design": manifest.get("design"),
         "good_seed": manifest.get("good_seed"),
         "attempts": completion_counts(rows) | {
-            "scheduled": len(attempts),
+            "scheduled": scheduled if scheduled is not None else "unknown",
+            "scheduled_source": scheduled_source,
+            "recorded_attempts": len(attempts),
+            "cells_without_recorded_outcome": (
+                max(0, scheduled - len(attempts))
+                if scheduled is not None else "unknown"
+            ),
+            "accounting_note": (
+                "scheduled is read from the manifest; recorded_attempts comes "
+                "from the attempt log. A cell with no recorded outcome may "
+                "still have started, so it is not reported as never attempted."
+            ),
             "logged_in_attempt_file": len(attempts),
             "session_files_matched": sum(1 for row in rows if row["turn_found"]),
             "duplicate_cell_ids_in_sessions": duplicates,
@@ -252,8 +289,12 @@ def analyse(run_dir):
             "Every response is human_review=unreviewed until a person labels it.",
             "Three repetitions are an exploratory engineering replication, not "
             "statistical power. No significance claim is supported.",
+            "Scheduled counts come from the manifest; recorded attempts come "
+            "from the attempt log. A cell without a recorded outcome is "
+            "reported as such, not as a cell that never ran.",
             "GOOD-condition caveats from the manifest apply: replayed fixture "
-            "provenance and the non-standard RMSSD definition.",
+            "provenance, and RMSSD as this pipeline's camera-derived PRV "
+            "output rather than ECG-validated HRV.",
         ],
     }
 
@@ -273,6 +314,10 @@ def print_report(report):
                 "no_turn_logged", "completion_not_recorded"):
         if key in attempts:
             print(f"  {key:26s} {attempts[key]}")
+    for key in ("scheduled_source", "recorded_attempts"):
+        print(f"  {key:26s} {attempts.get(key)}")
+    print(f"  {'cells_without_recorded_outcome':30s} "
+          f"{attempts.get('cells_without_recorded_outcome')}")
     if attempts.get("duplicate_cell_ids_in_sessions"):
         print(f"  duplicate cell ids: {len(attempts['duplicate_cell_ids_in_sessions'])}")
 

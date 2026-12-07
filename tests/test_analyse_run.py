@@ -64,6 +64,16 @@ def write_run(root, turns, *, attempts=None, manifest=None):
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
+def simple_turns(count):
+    return [
+        {"cell_id": f"C_good_r1_rep{i}", "treatment": "C",
+         "condition": "good", "request_id": "good_r1",
+         "snapshot": SNAPSHOT_GOOD,
+         "response": "Your heart rate is about 70 bpm."}
+        for i in range(1, count + 1)
+    ]
+
+
 class TestJoin(unittest.TestCase):
     def test_each_attempt_maps_to_its_own_turn(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -195,6 +205,51 @@ class TestComparisonTable(unittest.TestCase):
             report = analyse(directory)
         self.assertEqual(report["seed"], 7)
         self.assertEqual(report["good_seed"]["plausibility"]["flags"], ["x"])
+
+
+class TestScheduledAccounting(unittest.TestCase):
+    """Scheduled comes from the manifest; the log only records outcomes."""
+
+    def _report(self, turns, manifest):
+        with tempfile.TemporaryDirectory() as directory:
+            write_run(directory, turns, manifest=manifest)
+            return analyse(directory)
+
+    def test_partial_log_reports_manifest_schedule_and_missing_outcomes(self):
+        report = self._report(simple_turns(3),
+                              {"design": {"attempted_cells": 4}})
+        attempts = report["attempts"]
+        self.assertEqual(attempts["scheduled"], 4)
+        self.assertEqual(attempts["scheduled_source"],
+                         "manifest.design.attempted_cells")
+        self.assertEqual(attempts["recorded_attempts"], 3)
+        self.assertEqual(attempts["cells_without_recorded_outcome"], 1)
+        # An unrecorded cell is not evidence that it never started.
+        self.assertNotIn("not_attempted", attempts)
+
+    def test_missing_manifest_reports_schedule_as_unknown(self):
+        report = self._report(simple_turns(2), None)
+        attempts = report["attempts"]
+        self.assertEqual(attempts["scheduled"], "unknown")
+        self.assertEqual(attempts["scheduled_source"], "unknown")
+        self.assertEqual(attempts["recorded_attempts"], 2)
+        self.assertEqual(attempts["cells_without_recorded_outcome"],
+                         "unknown")
+
+    def test_malformed_manifest_is_unknown_rather_than_guessed(self):
+        report = self._report(simple_turns(2),
+                              {"design": {"attempted_cells": "4"}})
+        attempts = report["attempts"]
+        self.assertEqual(attempts["scheduled"], "unknown")
+        self.assertEqual(attempts["scheduled_source"], "unknown")
+
+    def test_complete_run_has_no_cells_without_recorded_outcome(self):
+        report = self._report(simple_turns(3),
+                              {"design": {"attempted_cells": 3}})
+        attempts = report["attempts"]
+        self.assertEqual(attempts["scheduled"], 3)
+        self.assertEqual(attempts["recorded_attempts"], 3)
+        self.assertEqual(attempts["cells_without_recorded_outcome"], 0)
 
 
 if __name__ == "__main__":
