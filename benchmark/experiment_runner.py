@@ -52,6 +52,7 @@ TREATMENTS = {
 
 EXTRA_TREATMENTS = {
     "B": {"variant": "B", "skill_mode": "raw_candidate", "context_policy": "both"},
+    "BL": {"variant": "BL", "skill_mode": "candidate_compact", "context_policy": "both"},
     "CL": {"variant": "CL", "skill_mode": "developer_long", "context_policy": "both"},
 }
 
@@ -70,7 +71,7 @@ SCHEDULES = {
         "repetitions": 3,
     },
     "checkpoint2_bc": {
-        "treatments": ("B", "C", "CL"),
+        "treatments": ("B", "BL", "C", "CL"),
         "conditions": ("good", "weak", "unavailable"),
         "seed": 20261207,
         "repetitions": 3,
@@ -770,16 +771,23 @@ def find_session_file(session_dir, cell_id):
 def _print_rendered_char_comparison():
     from agent.skills import get_active_skill, render_skill
 
-    print("\nRendered skill character counts (B vs C vs CL):")
+    print("\nRendered skill character counts and rule counts (B vs BL vs C vs CL):")
     for skill_name in (
         "weak_signal_response",
         "physiology_explanation",
         "context_aware_conversation",
     ):
-        b_len = len(render_skill(get_active_skill(skill_name, mode="raw_candidate")))
-        c_len = len(render_skill(get_active_skill(skill_name, mode="developer")))
-        cl_len = len(render_skill(get_active_skill(skill_name, mode="developer_long")))
-        print(f"  {skill_name:28s}  B={b_len:5d}  C={c_len:5d}  CL={cl_len:5d}")
+        b_skill = get_active_skill(skill_name, mode="raw_candidate")
+        bl_skill = get_active_skill(skill_name, mode="candidate_compact")
+        c_skill = get_active_skill(skill_name, mode="developer")
+        cl_skill = get_active_skill(skill_name, mode="developer_long")
+        print(
+            f"  {skill_name:28s}  "
+            f"B={len(render_skill(b_skill)):5d}({len(b_skill.get('core_rules', [])):2d}r)  "
+            f"BL={len(render_skill(bl_skill)):4d}({len(bl_skill.get('core_rules', [])):2d}r)  "
+            f"C={len(render_skill(c_skill)):4d}({len(c_skill.get('core_rules', [])):2d}r)  "
+            f"CL={len(render_skill(cl_skill)):5d}({len(cl_skill.get('core_rules', [])):2d}r)"
+        )
 
 
 def main(argv=None):

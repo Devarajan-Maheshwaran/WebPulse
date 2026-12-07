@@ -32,23 +32,33 @@ class TestDeveloperLongControl(unittest.TestCase):
             self.assertGreaterEqual(rendered_len, 4900)
             self.assertLessEqual(rendered_len, 6300)
 
-    def test_checkpoint2_bc_schedule_has_108_cells_and_dry_run_writes_manifest(self):
+    def test_checkpoint2_bc_schedule_has_144_cells_and_dry_run_writes_manifest(self):
         cells = build_design(
-            repetitions=3, seed=20261207, treatments=("B", "C", "CL"),
+            repetitions=3, seed=20261207, treatments=("B", "BL", "C", "CL"),
             conditions=("good", "weak", "unavailable"), schedule="checkpoint2_bc",
         )
-        self.assertEqual(len(cells), 108)
+        self.assertEqual(len(cells), 144)
         with tempfile.TemporaryDirectory() as tmp:
             summary = run_experiment(
                 cells, output_dir=tmp, seed=20261207, dry_run=True,
                 schedule="checkpoint2_bc",
             )
-            self.assertEqual(summary["scheduled"], 108)
+            self.assertEqual(summary["scheduled"], 144)
             manifest = json.loads((Path(tmp) / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["schedule"], "checkpoint2_bc")
             self.assertEqual(manifest["seed"], 20261207)
             self.assertIn("software_versions", manifest)
             self.assertIn("command_line", manifest)
+
+    def test_bl_arm_strips_optional_references_and_renders_short(self):
+        for name in ("weak_signal_response", "physiology_explanation", "context_aware_conversation"):
+            raw = get_active_skill(name, mode="raw_candidate")
+            bl = get_active_skill(name, mode="candidate_compact")
+            self.assertEqual(bl["core_rules"], raw["core_rules"])
+            self.assertEqual(bl.get("optional_references", []), [])
+            rendered_len = len(render_skill(bl))
+            self.assertGreaterEqual(rendered_len, 700)
+            self.assertLessEqual(rendered_len, 1250)
 
 
 class TestSkillFaultsAndCheckpoint3(unittest.TestCase):
@@ -83,7 +93,7 @@ class TestSkillFaultsAndCheckpoint3(unittest.TestCase):
     def test_checkpoint2_bc_analyzer_emits_attribution_block(self):
         with tempfile.TemporaryDirectory() as tmp:
             cells = build_design(
-                repetitions=1, seed=20261207, treatments=("B", "C", "CL"),
+                repetitions=1, seed=20261207, treatments=("B", "BL", "C", "CL"),
                 conditions=("good",), schedule="checkpoint2_bc",
             )
             run_experiment(
@@ -91,10 +101,20 @@ class TestSkillFaultsAndCheckpoint3(unittest.TestCase):
                 schedule="checkpoint2_bc",
             )
             report = summarize_checkpoint2_bc(tmp)
-            self.assertEqual(len(report["arms"]), 3)
-            self.assertIn("B_vs_C", report["attribution"])
-            self.assertIn("CL_vs_C", report["attribution"])
-            self.assertIn("B_vs_CL", report["attribution"])
+            self.assertEqual(len(report["arms"]), 4)
+            for row in report["arms"]:
+                self.assertIn("rule_counts", row)
+                self.assertIn("mean_rule_count", row)
+                self.assertIn("static_mean_rendered_skill_chars", row)
+            attr = report["attribution"]
+            self.assertEqual(attr["CL_vs_C"]["isolates"], "padding volume")
+            self.assertEqual(attr["B_vs_C"]["isolates"], "source + representation + volume")
+            self.assertEqual(
+                attr["B_vs_CL"]["isolates"],
+                "guidance specificity at matched length, confounded with rule representation",
+            )
+            self.assertEqual(attr["B_vs_BL"]["isolates"], "length within AI-generated")
+            self.assertEqual(attr["BL_vs_C"]["isolates"], "source at matched short length")
 
 
 if __name__ == "__main__":

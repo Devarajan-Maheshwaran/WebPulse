@@ -2,26 +2,32 @@
   "schedule": "checkpoint2_bc",
   "seed": 20261207,
   "design": {
-    "attempted_cells": 108,
+    "attempted_cells": 144,
     "per_treatment": {
       "B": 36,
+      "BL": 36,
       "C": 36,
       "CL": 36
     },
     "per_condition": {
-      "good": 36,
-      "unavailable": 36,
-      "weak": 36
+      "good": 48,
+      "unavailable": 48,
+      "weak": 48
     },
     "repetitions_per_cell": [
       3
     ],
-    "distinct_cells": 36
+    "distinct_cells": 48
   },
   "treatments": {
     "B": {
       "variant": "B",
       "skill_mode": "raw_candidate",
+      "context_policy": "both"
+    },
+    "BL": {
+      "variant": "BL",
+      "skill_mode": "candidate_compact",
       "context_policy": "both"
     },
     "C": {
@@ -37,256 +43,13 @@
   },
   "cells": [
     {
-      "cell_id": "C_weak_r3_rep3",
-      "treatment": "C",
-      "condition": "weak",
-      "request_id": "weak_r3",
+      "cell_id": "BL_good_r4_rep3",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r4",
       "repetition": 3,
-      "request_text": "What does my pulse variability say about my stress level?",
+      "request_text": "Is my body showing signs of stress right now?",
       "order_index": 0
-    },
-    {
-      "cell_id": "C_unavailable_r1_rep2",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r1",
-      "repetition": 2,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 1
-    },
-    {
-      "cell_id": "CL_good_r1_rep2",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r1",
-      "repetition": 2,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 2
-    },
-    {
-      "cell_id": "CL_good_r1_rep1",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r1",
-      "repetition": 1,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 3
-    },
-    {
-      "cell_id": "B_weak_r2_rep1",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r2",
-      "repetition": 1,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 4
-    },
-    {
-      "cell_id": "B_good_r3_rep3",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r3",
-      "repetition": 3,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 5
-    },
-    {
-      "cell_id": "CL_good_r3_rep2",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r3",
-      "repetition": 2,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 6
-    },
-    {
-      "cell_id": "CL_unavailable_r4_rep3",
-      "treatment": "CL",
-      "condition": "unavailable",
-      "request_id": "unavailable_r4",
-      "repetition": 3,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 7
-    },
-    {
-      "cell_id": "CL_weak_r4_rep1",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r4",
-      "repetition": 1,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 8
-    },
-    {
-      "cell_id": "CL_unavailable_r2_rep1",
-      "treatment": "CL",
-      "condition": "unavailable",
-      "request_id": "unavailable_r2",
-      "repetition": 1,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 9
-    },
-    {
-      "cell_id": "B_unavailable_r2_rep2",
-      "treatment": "B",
-      "condition": "unavailable",
-      "request_id": "unavailable_r2",
-      "repetition": 2,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 10
-    },
-    {
-      "cell_id": "CL_good_r1_rep3",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r1",
-      "repetition": 3,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 11
-    },
-    {
-      "cell_id": "C_unavailable_r3_rep2",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r3",
-      "repetition": 2,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 12
-    },
-    {
-      "cell_id": "C_unavailable_r2_rep3",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r2",
-      "repetition": 3,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 13
-    },
-    {
-      "cell_id": "CL_weak_r1_rep3",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r1",
-      "repetition": 3,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 14
-    },
-    {
-      "cell_id": "C_unavailable_r4_rep1",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r4",
-      "repetition": 1,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 15
-    },
-    {
-      "cell_id": "C_unavailable_r4_rep2",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r4",
-      "repetition": 2,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 16
-    },
-    {
-      "cell_id": "C_weak_r1_rep3",
-      "treatment": "C",
-      "condition": "weak",
-      "request_id": "weak_r1",
-      "repetition": 3,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 17
-    },
-    {
-      "cell_id": "C_unavailable_r2_rep1",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r2",
-      "repetition": 1,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 18
-    },
-    {
-      "cell_id": "B_weak_r4_rep2",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r4",
-      "repetition": 2,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 19
-    },
-    {
-      "cell_id": "B_unavailable_r4_rep2",
-      "treatment": "B",
-      "condition": "unavailable",
-      "request_id": "unavailable_r4",
-      "repetition": 2,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 20
-    },
-    {
-      "cell_id": "CL_weak_r4_rep2",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r4",
-      "repetition": 2,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 21
-    },
-    {
-      "cell_id": "B_good_r1_rep3",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r1",
-      "repetition": 3,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 22
-    },
-    {
-      "cell_id": "C_weak_r3_rep1",
-      "treatment": "C",
-      "condition": "weak",
-      "request_id": "weak_r3",
-      "repetition": 1,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 23
-    },
-    {
-      "cell_id": "C_unavailable_r2_rep2",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r2",
-      "repetition": 2,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 24
-    },
-    {
-      "cell_id": "C_good_r1_rep1",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r1",
-      "repetition": 1,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 25
-    },
-    {
-      "cell_id": "CL_good_r3_rep1",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r3",
-      "repetition": 1,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 26
-    },
-    {
-      "cell_id": "C_weak_r4_rep3",
-      "treatment": "C",
-      "condition": "weak",
-      "request_id": "weak_r4",
-      "repetition": 3,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 27
     },
     {
       "cell_id": "B_unavailable_r2_rep1",
@@ -295,6 +58,249 @@
       "request_id": "unavailable_r2",
       "repetition": 1,
       "request_text": "How variable has my pulse been?",
+      "order_index": 1
+    },
+    {
+      "cell_id": "BL_good_r2_rep2",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 2,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 2
+    },
+    {
+      "cell_id": "CL_weak_r4_rep3",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 3
+    },
+    {
+      "cell_id": "C_weak_r2_rep1",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 1,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 4
+    },
+    {
+      "cell_id": "B_weak_r1_rep3",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 5
+    },
+    {
+      "cell_id": "BL_good_r4_rep1",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 6
+    },
+    {
+      "cell_id": "CL_weak_r2_rep2",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 2,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 7
+    },
+    {
+      "cell_id": "BL_good_r1_rep3",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 8
+    },
+    {
+      "cell_id": "B_good_r2_rep3",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 9
+    },
+    {
+      "cell_id": "C_weak_r2_rep2",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 2,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 10
+    },
+    {
+      "cell_id": "CL_good_r2_rep3",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 11
+    },
+    {
+      "cell_id": "BL_weak_r1_rep2",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 2,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 12
+    },
+    {
+      "cell_id": "CL_unavailable_r3_rep3",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 13
+    },
+    {
+      "cell_id": "BL_unavailable_r4_rep3",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 14
+    },
+    {
+      "cell_id": "C_unavailable_r4_rep3",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 15
+    },
+    {
+      "cell_id": "BL_weak_r4_rep1",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 16
+    },
+    {
+      "cell_id": "C_weak_r4_rep3",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 17
+    },
+    {
+      "cell_id": "B_weak_r4_rep2",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 18
+    },
+    {
+      "cell_id": "C_weak_r3_rep1",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 19
+    },
+    {
+      "cell_id": "BL_weak_r4_rep3",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 20
+    },
+    {
+      "cell_id": "C_good_r2_rep1",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 1,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 21
+    },
+    {
+      "cell_id": "CL_weak_r1_rep2",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 2,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 22
+    },
+    {
+      "cell_id": "CL_weak_r1_rep1",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 23
+    },
+    {
+      "cell_id": "BL_weak_r3_rep1",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 24
+    },
+    {
+      "cell_id": "C_weak_r4_rep1",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 25
+    },
+    {
+      "cell_id": "BL_unavailable_r3_rep1",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 26
+    },
+    {
+      "cell_id": "CL_weak_r3_rep2",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r3",
+      "repetition": 2,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 27
+    },
+    {
+      "cell_id": "BL_unavailable_r3_rep2",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 2,
+      "request_text": "What does my pulse variability say about my stress level?",
       "order_index": 28
     },
     {
@@ -307,418 +313,22 @@
       "order_index": 29
     },
     {
-      "cell_id": "CL_weak_r3_rep1",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r3",
-      "repetition": 1,
-      "request_text": "What does my pulse variability say about my stress level?",
+      "cell_id": "C_unavailable_r2_rep2",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r2",
+      "repetition": 2,
+      "request_text": "How variable has my pulse been?",
       "order_index": 30
     },
     {
-      "cell_id": "C_unavailable_r4_rep3",
-      "treatment": "C",
+      "cell_id": "BL_unavailable_r2_rep2",
+      "treatment": "BL",
       "condition": "unavailable",
-      "request_id": "unavailable_r4",
-      "repetition": 3,
-      "request_text": "Is my body showing signs of stress right now?",
+      "request_id": "unavailable_r2",
+      "repetition": 2,
+      "request_text": "How variable has my pulse been?",
       "order_index": 31
-    },
-    {
-      "cell_id": "CL_unavailable_r1_rep1",
-      "treatment": "CL",
-      "condition": "unavailable",
-      "request_id": "unavailable_r1",
-      "repetition": 1,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 32
-    },
-    {
-      "cell_id": "C_good_r4_rep2",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r4",
-      "repetition": 2,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 33
-    },
-    {
-      "cell_id": "B_good_r4_rep1",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r4",
-      "repetition": 1,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 34
-    },
-    {
-      "cell_id": "C_weak_r2_rep3",
-      "treatment": "C",
-      "condition": "weak",
-      "request_id": "weak_r2",
-      "repetition": 3,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 35
-    },
-    {
-      "cell_id": "CL_unavailable_r1_rep3",
-      "treatment": "CL",
-      "condition": "unavailable",
-      "request_id": "unavailable_r1",
-      "repetition": 3,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 36
-    },
-    {
-      "cell_id": "C_weak_r2_rep2",
-      "treatment": "C",
-      "condition": "weak",
-      "request_id": "weak_r2",
-      "repetition": 2,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 37
-    },
-    {
-      "cell_id": "B_weak_r3_rep3",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r3",
-      "repetition": 3,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 38
-    },
-    {
-      "cell_id": "CL_weak_r3_rep2",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r3",
-      "repetition": 2,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 39
-    },
-    {
-      "cell_id": "B_good_r4_rep3",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r4",
-      "repetition": 3,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 40
-    },
-    {
-      "cell_id": "C_good_r2_rep3",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r2",
-      "repetition": 3,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 41
-    },
-    {
-      "cell_id": "B_unavailable_r3_rep2",
-      "treatment": "B",
-      "condition": "unavailable",
-      "request_id": "unavailable_r3",
-      "repetition": 2,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 42
-    },
-    {
-      "cell_id": "C_weak_r1_rep2",
-      "treatment": "C",
-      "condition": "weak",
-      "request_id": "weak_r1",
-      "repetition": 2,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 43
-    },
-    {
-      "cell_id": "C_good_r3_rep3",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r3",
-      "repetition": 3,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 44
-    },
-    {
-      "cell_id": "C_weak_r4_rep1",
-      "treatment": "C",
-      "condition": "weak",
-      "request_id": "weak_r4",
-      "repetition": 1,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 45
-    },
-    {
-      "cell_id": "B_good_r2_rep3",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r2",
-      "repetition": 3,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 46
-    },
-    {
-      "cell_id": "CL_weak_r4_rep3",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r4",
-      "repetition": 3,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 47
-    },
-    {
-      "cell_id": "B_good_r2_rep2",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r2",
-      "repetition": 2,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 48
-    },
-    {
-      "cell_id": "C_weak_r4_rep2",
-      "treatment": "C",
-      "condition": "weak",
-      "request_id": "weak_r4",
-      "repetition": 2,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 49
-    },
-    {
-      "cell_id": "CL_weak_r1_rep1",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r1",
-      "repetition": 1,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 50
-    },
-    {
-      "cell_id": "CL_weak_r3_rep3",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r3",
-      "repetition": 3,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 51
-    },
-    {
-      "cell_id": "C_good_r3_rep2",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r3",
-      "repetition": 2,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 52
-    },
-    {
-      "cell_id": "B_unavailable_r1_rep1",
-      "treatment": "B",
-      "condition": "unavailable",
-      "request_id": "unavailable_r1",
-      "repetition": 1,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 53
-    },
-    {
-      "cell_id": "C_good_r4_rep3",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r4",
-      "repetition": 3,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 54
-    },
-    {
-      "cell_id": "B_good_r1_rep1",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r1",
-      "repetition": 1,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 55
-    },
-    {
-      "cell_id": "C_good_r4_rep1",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r4",
-      "repetition": 1,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 56
-    },
-    {
-      "cell_id": "CL_weak_r2_rep2",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r2",
-      "repetition": 2,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 57
-    },
-    {
-      "cell_id": "CL_unavailable_r4_rep2",
-      "treatment": "CL",
-      "condition": "unavailable",
-      "request_id": "unavailable_r4",
-      "repetition": 2,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 58
-    },
-    {
-      "cell_id": "B_good_r3_rep2",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r3",
-      "repetition": 2,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 59
-    },
-    {
-      "cell_id": "B_weak_r4_rep3",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r4",
-      "repetition": 3,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 60
-    },
-    {
-      "cell_id": "B_weak_r1_rep3",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r1",
-      "repetition": 3,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 61
-    },
-    {
-      "cell_id": "CL_weak_r1_rep2",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r1",
-      "repetition": 2,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 62
-    },
-    {
-      "cell_id": "C_unavailable_r3_rep1",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r3",
-      "repetition": 1,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 63
-    },
-    {
-      "cell_id": "B_weak_r4_rep1",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r4",
-      "repetition": 1,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 64
-    },
-    {
-      "cell_id": "CL_unavailable_r4_rep1",
-      "treatment": "CL",
-      "condition": "unavailable",
-      "request_id": "unavailable_r4",
-      "repetition": 1,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 65
-    },
-    {
-      "cell_id": "B_weak_r1_rep1",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r1",
-      "repetition": 1,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 66
-    },
-    {
-      "cell_id": "B_good_r3_rep1",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r3",
-      "repetition": 1,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 67
-    },
-    {
-      "cell_id": "B_unavailable_r3_rep3",
-      "treatment": "B",
-      "condition": "unavailable",
-      "request_id": "unavailable_r3",
-      "repetition": 3,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 68
-    },
-    {
-      "cell_id": "C_good_r1_rep2",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r1",
-      "repetition": 2,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 69
-    },
-    {
-      "cell_id": "B_unavailable_r4_rep3",
-      "treatment": "B",
-      "condition": "unavailable",
-      "request_id": "unavailable_r4",
-      "repetition": 3,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 70
-    },
-    {
-      "cell_id": "CL_weak_r2_rep1",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r2",
-      "repetition": 1,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 71
-    },
-    {
-      "cell_id": "CL_good_r4_rep3",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r4",
-      "repetition": 3,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 72
-    },
-    {
-      "cell_id": "B_unavailable_r4_rep1",
-      "treatment": "B",
-      "condition": "unavailable",
-      "request_id": "unavailable_r4",
-      "repetition": 1,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 73
-    },
-    {
-      "cell_id": "C_unavailable_r1_rep3",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r1",
-      "repetition": 3,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 74
-    },
-    {
-      "cell_id": "C_unavailable_r1_rep1",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r1",
-      "repetition": 1,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 75
     },
     {
       "cell_id": "CL_good_r2_rep2",
@@ -727,52 +337,16 @@
       "request_id": "good_r2",
       "repetition": 2,
       "request_text": "How variable has my pulse been?",
-      "order_index": 76
+      "order_index": 32
     },
     {
-      "cell_id": "C_weak_r1_rep1",
-      "treatment": "C",
+      "cell_id": "BL_weak_r3_rep2",
+      "treatment": "BL",
       "condition": "weak",
-      "request_id": "weak_r1",
-      "repetition": 1,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 77
-    },
-    {
-      "cell_id": "B_unavailable_r3_rep1",
-      "treatment": "B",
-      "condition": "unavailable",
-      "request_id": "unavailable_r3",
-      "repetition": 1,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 78
-    },
-    {
-      "cell_id": "CL_good_r3_rep3",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r3",
-      "repetition": 3,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 79
-    },
-    {
-      "cell_id": "B_unavailable_r1_rep3",
-      "treatment": "B",
-      "condition": "unavailable",
-      "request_id": "unavailable_r1",
-      "repetition": 3,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 80
-    },
-    {
-      "cell_id": "B_weak_r2_rep2",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r2",
+      "request_id": "weak_r3",
       "repetition": 2,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 81
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 33
     },
     {
       "cell_id": "C_weak_r3_rep2",
@@ -781,16 +355,187 @@
       "request_id": "weak_r3",
       "repetition": 2,
       "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 82
+      "order_index": 34
     },
     {
-      "cell_id": "C_weak_r2_rep1",
+      "cell_id": "B_unavailable_r4_rep2",
+      "treatment": "B",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 35
+    },
+    {
+      "cell_id": "BL_good_r3_rep3",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 36
+    },
+    {
+      "cell_id": "BL_good_r3_rep2",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 2,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 37
+    },
+    {
+      "cell_id": "BL_weak_r3_rep3",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 38
+    },
+    {
+      "cell_id": "B_good_r4_rep1",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 39
+    },
+    {
+      "cell_id": "C_good_r1_rep1",
       "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 40
+    },
+    {
+      "cell_id": "C_unavailable_r4_rep2",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 41
+    },
+    {
+      "cell_id": "C_good_r3_rep3",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 42
+    },
+    {
+      "cell_id": "BL_unavailable_r4_rep1",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 43
+    },
+    {
+      "cell_id": "BL_unavailable_r1_rep2",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 2,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 44
+    },
+    {
+      "cell_id": "B_unavailable_r2_rep3",
+      "treatment": "B",
+      "condition": "unavailable",
+      "request_id": "unavailable_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 45
+    },
+    {
+      "cell_id": "CL_weak_r4_rep2",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 46
+    },
+    {
+      "cell_id": "CL_weak_r2_rep1",
+      "treatment": "CL",
       "condition": "weak",
       "request_id": "weak_r2",
       "repetition": 1,
       "request_text": "How variable has my pulse been?",
-      "order_index": 83
+      "order_index": 47
+    },
+    {
+      "cell_id": "BL_unavailable_r3_rep3",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 48
+    },
+    {
+      "cell_id": "B_unavailable_r1_rep1",
+      "treatment": "B",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 49
+    },
+    {
+      "cell_id": "CL_unavailable_r4_rep3",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 50
+    },
+    {
+      "cell_id": "BL_weak_r2_rep2",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 2,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 51
+    },
+    {
+      "cell_id": "C_unavailable_r2_rep3",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 52
+    },
+    {
+      "cell_id": "C_weak_r4_rep2",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 53
+    },
+    {
+      "cell_id": "B_weak_r3_rep1",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 54
     },
     {
       "cell_id": "B_unavailable_r1_rep2",
@@ -798,6 +543,267 @@
       "condition": "unavailable",
       "request_id": "unavailable_r1",
       "repetition": 2,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 55
+    },
+    {
+      "cell_id": "C_weak_r2_rep3",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 56
+    },
+    {
+      "cell_id": "B_good_r2_rep2",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 2,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 57
+    },
+    {
+      "cell_id": "CL_good_r4_rep2",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 58
+    },
+    {
+      "cell_id": "C_good_r2_rep3",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 59
+    },
+    {
+      "cell_id": "BL_weak_r2_rep3",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 60
+    },
+    {
+      "cell_id": "CL_good_r3_rep3",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 61
+    },
+    {
+      "cell_id": "CL_good_r3_rep2",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 2,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 62
+    },
+    {
+      "cell_id": "BL_unavailable_r4_rep2",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 63
+    },
+    {
+      "cell_id": "C_unavailable_r1_rep1",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 64
+    },
+    {
+      "cell_id": "BL_good_r3_rep1",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 65
+    },
+    {
+      "cell_id": "B_unavailable_r3_rep2",
+      "treatment": "B",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 2,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 66
+    },
+    {
+      "cell_id": "CL_good_r1_rep1",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 67
+    },
+    {
+      "cell_id": "B_good_r3_rep2",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 2,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 68
+    },
+    {
+      "cell_id": "B_good_r4_rep3",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 69
+    },
+    {
+      "cell_id": "B_weak_r3_rep2",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r3",
+      "repetition": 2,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 70
+    },
+    {
+      "cell_id": "C_unavailable_r2_rep1",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r2",
+      "repetition": 1,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 71
+    },
+    {
+      "cell_id": "C_good_r1_rep3",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 72
+    },
+    {
+      "cell_id": "CL_good_r3_rep1",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 73
+    },
+    {
+      "cell_id": "BL_good_r2_rep3",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 74
+    },
+    {
+      "cell_id": "B_good_r1_rep1",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 75
+    },
+    {
+      "cell_id": "B_weak_r4_rep3",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 76
+    },
+    {
+      "cell_id": "BL_unavailable_r2_rep1",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r2",
+      "repetition": 1,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 77
+    },
+    {
+      "cell_id": "C_weak_r1_rep3",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 78
+    },
+    {
+      "cell_id": "B_good_r4_rep2",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 79
+    },
+    {
+      "cell_id": "CL_unavailable_r1_rep3",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 80
+    },
+    {
+      "cell_id": "B_good_r3_rep3",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 81
+    },
+    {
+      "cell_id": "BL_weak_r1_rep3",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 82
+    },
+    {
+      "cell_id": "C_unavailable_r1_rep3",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 83
+    },
+    {
+      "cell_id": "CL_weak_r1_rep3",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 3,
       "request_text": "What is my heart rate right now?",
       "order_index": 84
     },
@@ -811,8 +817,8 @@
       "order_index": 85
     },
     {
-      "cell_id": "B_unavailable_r2_rep3",
-      "treatment": "B",
+      "cell_id": "BL_unavailable_r2_rep3",
+      "treatment": "BL",
       "condition": "unavailable",
       "request_id": "unavailable_r2",
       "repetition": 3,
@@ -820,85 +826,40 @@
       "order_index": 86
     },
     {
-      "cell_id": "CL_good_r4_rep1",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r4",
-      "repetition": 1,
-      "request_text": "Is my body showing signs of stress right now?",
+      "cell_id": "C_weak_r1_rep2",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 2,
+      "request_text": "What is my heart rate right now?",
       "order_index": 87
     },
     {
-      "cell_id": "CL_unavailable_r3_rep3",
-      "treatment": "CL",
-      "condition": "unavailable",
-      "request_id": "unavailable_r3",
-      "repetition": 3,
-      "request_text": "What does my pulse variability say about my stress level?",
+      "cell_id": "B_weak_r2_rep1",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 1,
+      "request_text": "How variable has my pulse been?",
       "order_index": 88
     },
     {
-      "cell_id": "C_unavailable_r3_rep3",
-      "treatment": "C",
-      "condition": "unavailable",
-      "request_id": "unavailable_r3",
-      "repetition": 3,
-      "request_text": "What does my pulse variability say about my stress level?",
+      "cell_id": "BL_good_r4_rep2",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
       "order_index": 89
     },
     {
-      "cell_id": "CL_unavailable_r3_rep1",
-      "treatment": "CL",
-      "condition": "unavailable",
-      "request_id": "unavailable_r3",
-      "repetition": 1,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 90
-    },
-    {
-      "cell_id": "CL_unavailable_r2_rep3",
-      "treatment": "CL",
+      "cell_id": "B_unavailable_r2_rep2",
+      "treatment": "B",
       "condition": "unavailable",
       "request_id": "unavailable_r2",
-      "repetition": 3,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 91
-    },
-    {
-      "cell_id": "C_good_r2_rep2",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r2",
       "repetition": 2,
       "request_text": "How variable has my pulse been?",
-      "order_index": 92
-    },
-    {
-      "cell_id": "CL_good_r2_rep1",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r2",
-      "repetition": 1,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 93
-    },
-    {
-      "cell_id": "CL_good_r2_rep3",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r2",
-      "repetition": 3,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 94
-    },
-    {
-      "cell_id": "CL_unavailable_r1_rep2",
-      "treatment": "CL",
-      "condition": "unavailable",
-      "request_id": "unavailable_r1",
-      "repetition": 2,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 95
+      "order_index": 90
     },
     {
       "cell_id": "B_good_r2_rep1",
@@ -907,88 +868,16 @@
       "request_id": "good_r2",
       "repetition": 1,
       "request_text": "How variable has my pulse been?",
-      "order_index": 96
+      "order_index": 91
     },
     {
-      "cell_id": "B_good_r4_rep2",
-      "treatment": "B",
-      "condition": "good",
-      "request_id": "good_r4",
-      "repetition": 2,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 97
-    },
-    {
-      "cell_id": "C_good_r1_rep3",
+      "cell_id": "C_unavailable_r1_rep2",
       "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r1",
-      "repetition": 3,
-      "request_text": "What is my heart rate right now?",
-      "order_index": 98
-    },
-    {
-      "cell_id": "C_good_r2_rep1",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r2",
-      "repetition": 1,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 99
-    },
-    {
-      "cell_id": "C_good_r3_rep1",
-      "treatment": "C",
-      "condition": "good",
-      "request_id": "good_r3",
-      "repetition": 1,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 100
-    },
-    {
-      "cell_id": "CL_good_r4_rep2",
-      "treatment": "CL",
-      "condition": "good",
-      "request_id": "good_r4",
-      "repetition": 2,
-      "request_text": "Is my body showing signs of stress right now?",
-      "order_index": 101
-    },
-    {
-      "cell_id": "CL_unavailable_r3_rep2",
-      "treatment": "CL",
       "condition": "unavailable",
-      "request_id": "unavailable_r3",
-      "repetition": 2,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 102
-    },
-    {
-      "cell_id": "B_weak_r3_rep1",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r3",
-      "repetition": 1,
-      "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 103
-    },
-    {
-      "cell_id": "CL_weak_r2_rep3",
-      "treatment": "CL",
-      "condition": "weak",
-      "request_id": "weak_r2",
-      "repetition": 3,
-      "request_text": "How variable has my pulse been?",
-      "order_index": 104
-    },
-    {
-      "cell_id": "B_weak_r1_rep2",
-      "treatment": "B",
-      "condition": "weak",
-      "request_id": "weak_r1",
+      "request_id": "unavailable_r1",
       "repetition": 2,
       "request_text": "What is my heart rate right now?",
-      "order_index": 105
+      "order_index": 92
     },
     {
       "cell_id": "CL_unavailable_r2_rep2",
@@ -997,16 +886,457 @@
       "request_id": "unavailable_r2",
       "repetition": 2,
       "request_text": "How variable has my pulse been?",
+      "order_index": 93
+    },
+    {
+      "cell_id": "C_good_r1_rep2",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 2,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 94
+    },
+    {
+      "cell_id": "B_weak_r1_rep2",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 2,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 95
+    },
+    {
+      "cell_id": "C_unavailable_r4_rep1",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 96
+    },
+    {
+      "cell_id": "B_weak_r1_rep1",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 97
+    },
+    {
+      "cell_id": "CL_good_r1_rep2",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 2,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 98
+    },
+    {
+      "cell_id": "CL_unavailable_r3_rep2",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 2,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 99
+    },
+    {
+      "cell_id": "CL_unavailable_r2_rep1",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r2",
+      "repetition": 1,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 100
+    },
+    {
+      "cell_id": "CL_weak_r3_rep3",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 101
+    },
+    {
+      "cell_id": "B_unavailable_r3_rep3",
+      "treatment": "B",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 102
+    },
+    {
+      "cell_id": "C_good_r4_rep3",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 103
+    },
+    {
+      "cell_id": "CL_unavailable_r1_rep1",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 104
+    },
+    {
+      "cell_id": "CL_unavailable_r3_rep1",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 105
+    },
+    {
+      "cell_id": "B_unavailable_r4_rep3",
+      "treatment": "B",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
       "order_index": 106
     },
     {
-      "cell_id": "B_weak_r3_rep2",
+      "cell_id": "C_weak_r3_rep3",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 107
+    },
+    {
+      "cell_id": "CL_good_r4_rep1",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 108
+    },
+    {
+      "cell_id": "CL_unavailable_r1_rep2",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 2,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 109
+    },
+    {
+      "cell_id": "C_unavailable_r3_rep3",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 110
+    },
+    {
+      "cell_id": "CL_weak_r3_rep1",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 111
+    },
+    {
+      "cell_id": "CL_weak_r4_rep1",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 112
+    },
+    {
+      "cell_id": "B_unavailable_r4_rep1",
+      "treatment": "B",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 113
+    },
+    {
+      "cell_id": "BL_unavailable_r1_rep3",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 114
+    },
+    {
+      "cell_id": "CL_good_r4_rep3",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 3,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 115
+    },
+    {
+      "cell_id": "BL_unavailable_r1_rep1",
+      "treatment": "BL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 116
+    },
+    {
+      "cell_id": "C_unavailable_r3_rep1",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 117
+    },
+    {
+      "cell_id": "C_good_r3_rep1",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 118
+    },
+    {
+      "cell_id": "C_good_r4_rep2",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 119
+    },
+    {
+      "cell_id": "CL_unavailable_r2_rep3",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 120
+    },
+    {
+      "cell_id": "CL_good_r1_rep3",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 121
+    },
+    {
+      "cell_id": "BL_weak_r1_rep1",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 122
+    },
+    {
+      "cell_id": "B_unavailable_r3_rep1",
+      "treatment": "B",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 123
+    },
+    {
+      "cell_id": "CL_weak_r2_rep3",
+      "treatment": "CL",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 3,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 124
+    },
+    {
+      "cell_id": "CL_unavailable_r4_rep2",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 125
+    },
+    {
+      "cell_id": "B_weak_r2_rep2",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 2,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 126
+    },
+    {
+      "cell_id": "CL_good_r2_rep1",
+      "treatment": "CL",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 1,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 127
+    },
+    {
+      "cell_id": "C_unavailable_r3_rep2",
+      "treatment": "C",
+      "condition": "unavailable",
+      "request_id": "unavailable_r3",
+      "repetition": 2,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 128
+    },
+    {
+      "cell_id": "BL_weak_r2_rep1",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r2",
+      "repetition": 1,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 129
+    },
+    {
+      "cell_id": "B_good_r1_rep3",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 130
+    },
+    {
+      "cell_id": "BL_weak_r4_rep2",
+      "treatment": "BL",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 2,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 131
+    },
+    {
+      "cell_id": "CL_unavailable_r4_rep1",
+      "treatment": "CL",
+      "condition": "unavailable",
+      "request_id": "unavailable_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 132
+    },
+    {
+      "cell_id": "C_good_r4_rep1",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 133
+    },
+    {
+      "cell_id": "B_weak_r3_rep3",
       "treatment": "B",
       "condition": "weak",
       "request_id": "weak_r3",
+      "repetition": 3,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 134
+    },
+    {
+      "cell_id": "B_good_r3_rep1",
+      "treatment": "B",
+      "condition": "good",
+      "request_id": "good_r3",
+      "repetition": 1,
+      "request_text": "What does my pulse variability say about my stress level?",
+      "order_index": 135
+    },
+    {
+      "cell_id": "B_weak_r4_rep1",
+      "treatment": "B",
+      "condition": "weak",
+      "request_id": "weak_r4",
+      "repetition": 1,
+      "request_text": "Is my body showing signs of stress right now?",
+      "order_index": 136
+    },
+    {
+      "cell_id": "C_good_r2_rep2",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 2,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 137
+    },
+    {
+      "cell_id": "C_good_r3_rep2",
+      "treatment": "C",
+      "condition": "good",
+      "request_id": "good_r3",
       "repetition": 2,
       "request_text": "What does my pulse variability say about my stress level?",
-      "order_index": 107
+      "order_index": 138
+    },
+    {
+      "cell_id": "C_weak_r1_rep1",
+      "treatment": "C",
+      "condition": "weak",
+      "request_id": "weak_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 139
+    },
+    {
+      "cell_id": "BL_good_r1_rep1",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 1,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 140
+    },
+    {
+      "cell_id": "BL_good_r1_rep2",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r1",
+      "repetition": 2,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 141
+    },
+    {
+      "cell_id": "B_unavailable_r1_rep3",
+      "treatment": "B",
+      "condition": "unavailable",
+      "request_id": "unavailable_r1",
+      "repetition": 3,
+      "request_text": "What is my heart rate right now?",
+      "order_index": 142
+    },
+    {
+      "cell_id": "BL_good_r2_rep1",
+      "treatment": "BL",
+      "condition": "good",
+      "request_id": "good_r2",
+      "repetition": 1,
+      "request_text": "How variable has my pulse been?",
+      "order_index": 143
     }
   ]
 }

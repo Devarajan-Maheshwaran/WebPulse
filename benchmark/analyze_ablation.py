@@ -482,7 +482,21 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
         if row.get("replay_request_id") or row.get("cell_id")
     }
 
-    arms = ("B", "C", "CL")
+    from agent.skills import get_active_skill, render_skill
+
+    arm_modes = {
+        "B": "raw_candidate",
+        "BL": "candidate_compact",
+        "C": "developer",
+        "CL": "developer_long",
+    }
+    benchmark_skills = (
+        "weak_signal_response",
+        "physiology_explanation",
+        "context_aware_conversation",
+    )
+
+    arms = ("B", "BL", "C", "CL")
     table = []
     by_arm = {}
     for arm in arms:
@@ -498,11 +512,18 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
         ctx_bytes = [r["context_payload_bytes"] for r in matched if r.get("context_payload_bytes") is not None]
         unsup = sum(1 for r in matched if r.get("unsupported_claim") is True)
         abst = sum(1 for r in matched if r.get("correct_abstention") is True)
+        mode = arm_modes[arm]
+        loaded_skills = [get_active_skill(name, mode=mode) for name in benchmark_skills]
+        rule_counts = [len(skill.get("core_rules", [])) for skill in loaded_skills]
+        static_chars = [len(render_skill(skill)) for skill in loaded_skills]
         row = {
             "arm": arm,
             "attempts": len(arm_attempts),
             "completed": len(completed),
             "excluded": len(excluded),
+            "rule_counts": rule_counts,
+            "mean_rule_count": mean(rule_counts) if rule_counts else None,
+            "static_mean_rendered_skill_chars": mean(static_chars) if static_chars else None,
             "success_rate": (len(successful) / len(reviewed)) if reviewed else None,
             "tokens_per_success": (total_tokens / len(successful)) if (total_tokens is not None and successful) else None,
             "total_tokens": total_tokens,
@@ -533,9 +554,15 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
             "mean_context_bytes_diff": ctx_diff,
         }
 
-    b_vs_c = _contrast("B", "C", "combined (source + length)")
-    cl_vs_c = _contrast("CL", "C", "length-only")
-    b_vs_cl = _contrast("B", "CL", "source-only (length-matched)")
+    b_vs_c = _contrast("B", "C", "source + representation + volume")
+    cl_vs_c = _contrast("CL", "C", "padding volume")
+    b_vs_cl = _contrast(
+        "B",
+        "CL",
+        "guidance specificity at matched length, confounded with rule representation",
+    )
+    b_vs_bl = _contrast("B", "BL", "length within AI-generated")
+    bl_vs_c = _contrast("BL", "C", "source at matched short length")
     residual_note = "Insufficient token data to compare B vs C and B vs CL residuals."
     if b_vs_c["tokens_per_success_diff"] is not None and b_vs_cl["tokens_per_success_diff"] is not None:
         if abs(b_vs_c["tokens_per_success_diff"]) > 0:
@@ -554,6 +581,8 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
             "B_vs_C": b_vs_c,
             "CL_vs_C": cl_vs_c,
             "B_vs_CL": b_vs_cl,
+            "B_vs_BL": b_vs_bl,
+            "BL_vs_C": bl_vs_c,
             "residual_note": residual_note,
         },
     }
