@@ -34,26 +34,5 @@ jobs:
             fusion/train_wesad_classifier.py benchmark/analyze_ablation.py \
             benchmark/sensor_state_replay.py benchmark/analyse_run.py \
             benchmark/experiment_runner.py benchmark/review_export.py
-      - name: Run focused research tests
-        run: |
-          python -m unittest -v \
-            tests.test_live_transcripts \
-            tests.test_audio_gate \
-            tests.test_benchmark_analyzer \
-            tests.test_sensor_state_replay \
-            tests.test_wesad_training_safety \
-            tests.test_evidence_gate \
-            tests.test_evidence_context \
-            tests.test_agent_telemetry \
-            tests.test_skills \
-            tests.test_skill_contract \
-            tests.test_signal_quality_gate \
-            tests.test_hrv_feature_integrity \
-            tests.test_text_replay \
-            tests.test_fusion \
-            tests.test_fusion_unavailable \
-            tests.test_session_metadata \
-            tests.test_response_eval \
-            tests.test_analyse_run \
-            tests.test_experiment_runner \
-            tests.test_review_export
+      - name: Run full deterministic test discovery
+        run: python -m unittest discover -s tests -t . -v

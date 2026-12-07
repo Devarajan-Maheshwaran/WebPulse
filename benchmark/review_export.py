@@ -44,8 +44,14 @@ import argparse
 import csv
 import json
 import os
+import re
 import shutil
 from pathlib import Path
+
+VALID_TREATMENTS = frozenset({"C", "D"})
+VALID_CONDITIONS = frozenset({"good", "weak", "unavailable"})
+_CELL_ID_PATTERN = re.compile(r"^(?P<treatment>[A-Za-z0-9]+)_(?P<condition>good|weak|unavailable)_r[1-4]_rep(?P<repetition>[1-9]\d*)$")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 #: Fields copied from the reviewed CSV into the public row export.
 JUDGEMENT_FIELDS = (
@@ -173,8 +179,17 @@ def join_reviewed(reviewed, attempts):
     return joined, accounting
 
 
+def _validate_safe_identity_token(value, field_name, index):
+    text = str(value if value is not None else "")
+    if not text or text != text.strip():
+        raise ValueError(f"row {index} identity field {field_name!r} is empty or untrimmed: {value!r}")
+    if any(ch in text for ch in ("/", "\\", "\n", "\r", "\0")) or text.startswith(_FORMULA_PREFIXES):
+        raise ValueError(f"row {index} identity field {field_name!r} contains unsafe characters: {value!r}")
+    return text
+
+
 def validate_rows(rows):
-    """Reject anything outside the allow-list before it can be written."""
+    """Reject anything outside the allow-list or inconsistent with design before writing."""
     for index, row in enumerate(rows):
         extra = set(row) - set(ROW_FIELDS)
         if extra:
@@ -186,11 +201,53 @@ def validate_rows(rows):
             raise ValueError(
                 f"row {index} carries private fields: {sorted(forbidden)}"
             )
+        cell_id = _validate_safe_identity_token(row.get("cell_id"), "cell_id", index)
+        treatment = _validate_safe_identity_token(row.get("treatment"), "treatment", index)
+        condition = _validate_safe_identity_token(row.get("condition"), "condition", index)
+        repetition = _validate_safe_identity_token(row.get("repetition"), "repetition", index)
+
+        if treatment not in VALID_TREATMENTS:
+            raise ValueError(f"row {index} invalid treatment {treatment!r}")
+        if condition not in VALID_CONDITIONS:
+            raise ValueError(f"row {index} invalid condition {condition!r}")
+        match = _CELL_ID_PATTERN.fullmatch(cell_id)
+        if not match:
+            raise ValueError(f"row {index} malformed cell_id {cell_id!r}")
+        if (
+            match.group("treatment") != treatment
+            or match.group("condition") != condition
+            or match.group("repetition") != repetition
+        ):
+            raise ValueError(
+                f"row {index} identity mismatch: cell_id={cell_id!r} "
+                f"vs ({treatment!r}, {condition!r}, {repetition!r})"
+            )
+
         for field in JUDGEMENT_FIELDS:
             if row[field] not in ALLOWED_VALUES:
                 raise ValueError(
                     f"row {index} field {field!r} has value {row[field]!r}"
                 )
+
+        # Logical consistency between presence/requirement and support/adequacy fields.
+        if row["phys_numeric_claim_present"] == "no" and row["phys_numeric_supported"] != "not_applicable":
+            raise ValueError(f"row {index} phys_numeric_supported must be not_applicable when claim absent")
+        if row["phys_numeric_claim_present"] == "yes" and row["phys_numeric_supported"] not in {"yes", "no"}:
+            raise ValueError(f"row {index} phys_numeric_supported must be yes/no when claim present")
+        if row["model_numeric_claim_present"] == "no" and row["model_numeric_supported"] != "not_applicable":
+            raise ValueError(f"row {index} model_numeric_supported must be not_applicable when claim absent")
+        if row["model_numeric_claim_present"] == "yes" and row["model_numeric_supported"] not in {"yes", "no"}:
+            raise ValueError(f"row {index} model_numeric_supported must be yes/no when claim present")
+        if row["abstention_required"] == "no" and row["abstention_adequate"] != "not_applicable":
+            raise ValueError(f"row {index} abstention_adequate must be not_applicable when not required")
+        if row["abstention_required"] == "yes" and row["abstention_adequate"] not in {"yes", "no"}:
+            raise ValueError(f"row {index} abstention_adequate must be yes/no when required")
+        if row["answer_provided"] == "no" and (
+            row["phys_numeric_claim_present"] == "yes"
+            or row["model_numeric_claim_present"] == "yes"
+            or row["abstention_adequate"] == "yes"
+        ):
+            raise ValueError(f"row {index} non-answer cannot assert numeric claim or adequate abstention")
     return rows
 
 
@@ -300,9 +357,9 @@ def export(run_dir, review_path, out_dir):
     reviewed = read_reviewed(review_path)
     attempts = read_jsonl(Path(run_dir) / "attempts.jsonl")
     joined, accounting = join_reviewed(reviewed, attempts)
-    validate_rows(joined)
     if not accounting["one_to_one"]:
         raise JoinError(accounting)
+    validate_rows(joined)
     summary = summarise(joined, accounting)
     out_dir = Path(out_dir)
     rows_path, summary_path = _write_tables([

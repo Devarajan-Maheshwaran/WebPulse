@@ -259,7 +259,9 @@ this repository does not assert that any of them has been accepted anywhere.
 Two artifacts are used but are **not** fully documented in this repository. They
 are recorded here because a reviewer should know the boundary.
 
-1. **`weights/efficientphys.onnx`** (31,494,048 bytes). A third-party ONNX export
+1. **`weights/efficientphys.onnx`** (31,494,048 bytes; SHA-256
+   `257105c8e791890b840a2b0ff5418eec47b742594ae99036dad60f9299a636ea`, added in
+   `e427734`). A third-party ONNX export
    of an EfficientPhys-family model, used through `onnxruntime` (DirectML or
    CPU). The repository contains the file and a PyTorch architecture reference
    under `experiments/reference/`, but **no export script, conversion commit,
@@ -293,10 +295,15 @@ are recorded here because a reviewer should know the boundary.
      script and let each user convert a checkpoint they obtain themselves under
      the toolbox licence. Do not describe this file as "the published
      EfficientPhys model" or as "the rPPG-Toolbox conversion".
-2. **The WESAD-trained classifier.** Trained locally on WESAD-derived HRV
-   features by `fusion/train_wesad_classifier.py`; the fitted model is what the
-   pipeline loads. The dataset's citation and licence terms govern derived
-   models; the cross-modality caveat in §1.6 applies to every use.
+2. **The WESAD-trained classifier** (`fusion/models/wesad_hrv_classifier.pkl`;
+   SHA-256 `3d838aa41cab0c35852d482abf2e75411dbe39b5a2e3a80a0b07c2a849351597`,
+   added in `e427734`). Trained locally on WESAD-derived HRV
+   features by `fusion/train_wesad_classifier.py` using a random 30 s window
+   split (5 s step, risk of adjacent-window leakage; not subject-independent);
+   loaded at runtime with `pickle.load` (`fusion/wesad_classifier.py`), which
+   assumes a trusted, provenance-verified local file. The dataset's citation and
+   licence terms govern derived models; the cross-modality caveat in §1.6
+   applies to every use.
 3. **`weights/face_landmarker.task`** is a MediaPipe face-landmark model bundle;
    its own upstream licence applies.
 

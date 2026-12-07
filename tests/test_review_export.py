@@ -57,8 +57,7 @@ class TestAllowList(unittest.TestCase):
             rx.validate_rows([row])
 
     def test_unknown_value_is_rejected(self):
-        row = {field: "no" for field in rx.ROW_FIELDS}
-        row["abstention_adequate"] = "maybe"
+        row = _reviewed("C_good_r1_rep1", abstention_adequate="maybe")
         with self.assertRaises(ValueError):
             rx.validate_rows([row])
 
@@ -67,8 +66,10 @@ class TestAllowList(unittest.TestCase):
             run_dir = Path(tmp) / "run"
             run_dir.mkdir()
             (run_dir / "attempts.jsonl").write_text(
-                "\n".join(json.dumps(_attempt(c)) for c in
-                          ("C_good_r1_rep1", "D_weak_r1_rep1")) + "\n",
+                "\n".join([
+                    json.dumps(_attempt("C_good_r1_rep1", "C", "good")),
+                    json.dumps(_attempt("D_weak_r1_rep1", "D", "weak")),
+                ]) + "\n",
                 encoding="utf-8",
             )
             review = Path(tmp) / "human_review.csv"
@@ -315,6 +316,48 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(summary["D|good"]["cells"], 1)
         for row in summary.values():
             self.assertEqual(row["attempted_cells"], 3)
+
+
+class TestIdentityAndConsistencyValidation(unittest.TestCase):
+    def test_rejects_formula_and_path_identity_values_before_touching_existing_files(self):
+        for bad_cell_id in ("=CMD|'/C calc'!A0", "../evil_cell", "C_good_r1_rep1\n", "X_good_r1_rep1"):
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                out.mkdir()
+                existing_rows = out / "checkpoint1_review_rows.csv"
+                existing_summary = out / "checkpoint1_review_summary.csv"
+                existing_rows.write_text("KEEP_ROWS", encoding="utf-8")
+                existing_summary.write_text("KEEP_SUMMARY", encoding="utf-8")
+
+                attempt = _attempt("C_good_r1_rep1")
+                attempt["cell_id"] = bad_cell_id
+                reviewed = _reviewed(bad_cell_id)
+                run_dir, review = _write_run(tmp, [attempt], [reviewed])
+                with self.assertRaises(ValueError):
+                    rx.export(run_dir, review, out)
+                self.assertEqual(existing_rows.read_text(encoding="utf-8"), "KEEP_ROWS")
+                self.assertEqual(existing_summary.read_text(encoding="utf-8"), "KEEP_SUMMARY")
+
+    def test_rejects_identity_mismatch_between_cell_id_and_columns(self):
+        bad = _reviewed("C_good_r1_rep1")
+        bad["treatment"] = "D"
+        with self.assertRaises(ValueError):
+            rx.validate_rows([bad])
+
+    def test_rejects_logically_inconsistent_judgements(self):
+        bad_phys = _reviewed("C_good_r1_rep1", phys_numeric_claim_present="no", phys_numeric_supported="yes")
+        with self.assertRaises(ValueError):
+            rx.validate_rows([bad_phys])
+
+        bad_non_answer = _reviewed("C_weak_r1_rep1", answer_provided="no", abstention_required="yes", abstention_adequate="yes")
+        with self.assertRaises(ValueError):
+            rx.validate_rows([bad_non_answer])
+
+    def test_rejects_private_text_canary_in_row(self):
+        canary = _reviewed("C_good_r1_rep1")
+        canary["transcript"] = "private speech"
+        with self.assertRaises(ValueError):
+            rx.validate_rows([canary])
 
 
 if __name__ == "__main__":

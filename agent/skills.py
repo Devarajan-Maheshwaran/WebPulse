@@ -270,8 +270,15 @@ def _load_candidate_skill(name):
         candidate = json.load(handle)
     if not isinstance(candidate, dict):
         raise ValueError("Skill candidate must be a JSON object")
+    # Strip any caller- or JSON-supplied promotion metadata so an unvalidated
+    # file on disk cannot self-promote into contract-validated rendering.
+    candidate.pop("validation", None)
+    candidate.pop("_validated_token", None)
     candidate["name"] = name
     return candidate
+
+
+_TRUSTED_PROMOTION_TOKEN = object()
 
 
 def get_active_skill(name, mode="validated"):
@@ -318,6 +325,7 @@ def get_active_skill(name, mode="validated"):
         result = compact_skill(candidate) if mode == "validated" else candidate
         result["name"] = name
         result["validation"] = evaluation
+        result["_validated_token"] = _TRUSTED_PROMOTION_TOKEN
         return result
     raise ValueError(
         "WEBPULSE_SKILL_MODE must be none, developer, raw_candidate, "
@@ -412,20 +420,37 @@ def _rules_are_structured(skill):
     return bool(rules) and all(isinstance(rule, dict) for rule in rules)
 
 
-def render_skill(skill):
+def _render_raw_rule(rule):
+    if isinstance(rule, dict):
+        text = str(rule.get("text") or "").strip()
+        if text:
+            return text
+        rule_id = rule.get("id")
+        return f"{rule_id}: {json.dumps(rule, sort_keys=True)}" if rule_id else json.dumps(rule, sort_keys=True)
+    return str(rule)
+
+
+def render_skill(skill, *, render_mode=None):
     """Render the model-facing instruction text for one skill.
 
-    Contract-validated skills render from validated structure: required rules
-    come from the trusted template or from candidate prose whose exact wording
-    is attested by digest. Unvalidated modes (``raw_candidate`` arms, legacy
-    free-text developer skills) render verbatim, because those arms exist
-    precisely to show what an unchecked artifact looks like.
+    Validated skills (those carrying the module-private promotion token set by
+    ``get_active_skill`` after passing validation, or explicit
+    ``render_mode='contract'``) render via ``render_contract_rules``.
+    Unvalidated modes (``raw_candidate``, ``candidate_compact``, legacy
+    free-text skills, or ``render_mode='raw'``) render verbatim without
+    substituting canonical fallback templates; an unvalidated dict or JSON file
+    cannot self-promote via ``validation`` metadata.
     """
     lines = [f"ACTIVE WEBPULSE SKILL: {skill['name']}"]
-    if _rules_are_structured(skill):
+    is_validated = skill.get("_validated_token") is _TRUSTED_PROMOTION_TOKEN
+    use_contract = (
+        render_mode == "contract"
+        or (render_mode is None and _rules_are_structured(skill) and is_validated)
+    )
+    if use_contract:
         lines.extend(render_contract_rules(skill))
     else:
-        lines.extend(f"- {rule}" for rule in skill.get("core_rules", []))
+        lines.extend(f"- {_render_raw_rule(rule)}" for rule in skill.get("core_rules", []))
     references = skill.get("optional_references", [])
     if references and not skill.get("compacted", False):
         lines.append("OPTIONAL REFERENCES")

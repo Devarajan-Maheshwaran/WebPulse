@@ -20,6 +20,24 @@ text-replay checkpoint (2026-12-06, labels confirmed 2026-12-07) are complete
 and documented. The developer-authored baseline remains competitive; nothing
 here establishes that the proposed configuration is superior.
 
+> **Research brief:** See [`docs/RESEARCH_BRIEF.md`](docs/RESEARCH_BRIEF.md) for
+> a concise research brief summarizing the transfer framing, pilot vs.
+> checkpoint observations, and open questions, alongside [`docs/REFERENCES.md`](docs/REFERENCES.md).
+>
+> - **Summary of observations:** In the 98-session pilot, keeping optional
+>   references (`D2`, 15 logged / 12 valid) coincided with `1.65×` `D`'s
+>   (15 logged / 14 valid) provider-reported total usage (`158,130` vs `95,601`,
+>   non-USD) and `3.03×` mean context bytes; toggling validation on
+>   already-valid candidates (`D1` vs `D`) showed no clear runtime benefit. In
+>   Checkpoint 1 (`C` vs `D`), both arms usually abstained (`46/48`) and all
+>   `10/10` numeric claims matched the snapshot, while `11/24` `GOOD` responses
+>   had reviewed replay-as-current attributions (separate from numeric
+>   grounding).
+> - **What this does not establish:** Causal savings, monetary/USD cost
+>   reduction, validation benefit against invalid skills, blinded independent
+>   review, or physiological/clinical accuracy (camera PRV is not ECG HRV, and
+>   WESAD cross-modality transfer is unvalidated).
+
 ## 1. Research question and motivation
 
 > Does combining verifiable instruction-policy contracts with evidence-aware
@@ -138,8 +156,8 @@ protocol, so it must be read with the scenario mix.
 
 - **Compaction is the cleanest observed effect.** D2 (validated, verbose) spent
   1.65× D's total tokens (158,130 vs 95,601) and 3.03× the context bytes per
-  turn (13,849 vs 4,573). Small sample, but mechanistically consistent with
-  SkillReducer's less-is-more prediction.
+  turn (13,849 vs 4,573). This is a small-sample descriptive observation, not a
+  causal estimate of monetary savings or quality preservation.
 - **Validation did not show a runtime benefit.** D1 (never validated) and D
   matched on success, unsupported-claim and abstention counts at essentially the
   same context bytes, with D1 spending fewer total tokens (88,049 vs 95,601).
@@ -161,16 +179,14 @@ was 14,010 ms (D). These measurements include shared-apartment background speech
 and intermittent connectivity. A post-hoc response-length check found 5–76 words
 per response and 32/107 outside 10–40 words; it is descriptive only.
 
-**Artifact caveat, preserved rather than repaired.** `ablation_summary.csv`
-reports `unsupported_claim_rate` 1/15 for D and 2/14 for D1, while the table
-above reports 0/14 for both, and recomputing from the committed
-`benchmark/review_labels.csv` gives 0 for every skill-enabled variant. The two
-cells cannot come from the committed labels *or* from the analyzer's own
-denominator rule (a 1/15 rate implies 15 reviewed flags in a variant the same
-file records as 14 valid). The CSV has been byte-identical since it was first
-committed, and the label file always contained exactly one
-`unsupported_claim=true` (in A), so the generation-time input is not in Git. See
-[`docs/RESEARCH_AUDIT.md`](docs/RESEARCH_AUDIT.md) for the full investigation.
+**D/D1 unsupported-claim reconciliation.** `benchmark/ablation_summary.csv`
+reports `unsupported_claim_rate` `0.0` (`0/14`) for both `D` and `D1`, matching
+`benchmark/review_labels.csv` (`1/12` in `A`, `0` across all 82 protocol-valid
+skill-enabled turns) across every revision in Git. The `1/15` (`0.06667`) value
+for `D` and `2/14` (`0.14286`) value for `D1` in `ablation_summary.csv` appear
+in the `redundant_context_updates_suppressed_mean` column, not
+`unsupported_claim_rate`. Both frozen CSVs are left unaltered. See
+[`docs/RESEARCH_AUDIT.md`](docs/RESEARCH_AUDIT.md) for details.
 
 ### 4.2 Checkpoint 1 — C vs D under text replay
 
@@ -249,8 +265,9 @@ identity.
   generalization across participants, skin tones, lighting or environments.
 - **Evaluator limits.** The deterministic checker matches phrases and numbers; it
   misses some abstention phrasings, can misattribute a correct value, and cannot
-  detect replayed evidence described as current. Its counts are never pooled
-  with the human labels.
+  detect replayed evidence described as current. Its `v1` evaluation of record
+  is preserved by default, with fixes gated behind `evaluator_version="v2"`. Its
+  counts are never pooled with the human labels.
 - **Auditability boundary.** Raw session JSONs contain speech transcripts and
   remain private, as do the checkpoint's attempt log and reviewed-label ledger.
   The public artifacts are the review labels, aggregate tables and all analysis

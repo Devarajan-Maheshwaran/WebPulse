@@ -278,22 +278,13 @@ establish which component caused the low yield.
   `validate_rows()` is the second guard, rejecting unknown or explicitly
   forbidden keys and out-of-vocabulary values. The documentation now says
   this, and says what the export does not guarantee.
-- **Pilot aggregate caveat.** `benchmark/ablation_summary.csv` reports
-  `unsupported_claim_rate` 1/15 for D and 2/14 for D1. Recomputing from the
-  committed `benchmark/review_labels.csv` with the current analyzer gives 0
-  for every skill-enabled variant (one unsupported claim in total, in A).
-  Those two cells do not reproduce from the committed labels and are most
-  plausibly from a pre-revision label state, which the repository cannot
-  confirm. The CSV is preserved as published rather than regenerated; the
-  root README reports the label-derived counts and states the mismatch.
-  A second, independent inconsistency rules out a simple "old labels" reading:
-  the same file records D as having 14 protocol-valid turns, yet a rate of 1/15
-  implies 15 reviewed rows for that variant, and 2/14 implies two flagged rows
-  in D1. Whatever produced those cells used a denominator that the file itself
-  does not otherwise use. The committed labels have contained exactly one
-  `unsupported_claim=true` (in A) in every revision reachable in Git, so the
-  generation-time input is absent from the repository. Conclusion: the cause
-  cannot be established; both artifacts are left unaltered.
+- **Pilot aggregate reconciliation.** `benchmark/ablation_summary.csv` reports
+  `unsupported_claim_rate` `0.0` (`0/14`) for both `D` and `D1` (and `1/12` for
+  `A`), matching `benchmark/review_labels.csv` across every revision in Git
+  (`883516d` and `39ec896`). An earlier audit note misread the
+  `redundant_context_updates_suppressed_mean` column (`0.06667` = `1/15` for `D`
+  and `0.14286` = `2/14` for `D1`) as `unsupported_claim_rate`. Both frozen CSVs
+  are left unaltered.
 
 ### Code corrections (future runs only)
 

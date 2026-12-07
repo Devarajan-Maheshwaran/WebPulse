@@ -4,22 +4,51 @@ The broker never writes metrics to disk. Vision publishes the latest WESAD/rPPG
 state, while Gemini Live subscribes to immediate JSON-line updates.
 """
 
+from collections import deque
 import json
 import socketserver
 import threading
 
 
+class _SubscriberSlot:
+    def __init__(self, client, maxlen=256):
+        self.client = client
+        self.queue = deque(maxlen=maxlen)
+        self.cond = threading.Condition()
+        self.closed = False
+
+
 class StateStore:
-    def __init__(self):
+    def __init__(self, *, send_timeout=2.0, max_queue=256):
         self.latest = {}
         self.subscribers = set()
+        self._slots = {}
         self.lock = threading.Lock()
+        self.send_timeout = send_timeout
+        self.max_queue = max_queue
+
+    def _writer_loop(self, slot):
+        while True:
+            with slot.cond:
+                while not slot.queue and not slot.closed:
+                    slot.cond.wait()
+                if slot.closed:
+                    return
+                message = slot.queue.popleft()
+            try:
+                if hasattr(slot.client, "settimeout"):
+                    slot.client.settimeout(self.send_timeout)
+                slot.client.sendall(message)
+            except (OSError, TimeoutError):
+                self.unsubscribe(slot.client)
+                return
 
     def publish(self, state):
         message = (json.dumps(state, separators=(",", ":")) + "\n").encode("utf-8")
         with self.lock:
             self.latest = dict(state)
-            targets = list(self.subscribers)
+            slots = list(self._slots.values())
+            sub_count = len(slots)
         hr = state.get("heart_rate")
         hr_str = f"{hr:.1f} BPM" if hr is not None else "Calibrating"
         stress = state.get("stress_state", "NORMAL")
@@ -28,35 +57,43 @@ class StateStore:
         print(
             f"[State Broker] Broadcast state -> HR: {hr_str} | Stress: {stress} "
             f"| Source: {source} | Fixture: {fixture or '-'} "
-            f"| Subscribers: {len(targets)}"
+            f"| Subscribers: {sub_count}"
         )
-        failed = []
-        for client in targets:
-            try:
-                client.sendall(message)
-            except OSError:
-                failed.append(client)
-        if failed:
-            with self.lock:
-                for client in failed:
-                    self.subscribers.discard(client)
+        for slot in slots:
+            with slot.cond:
+                if not slot.closed:
+                    slot.queue.append(message)
+                    slot.cond.notify()
 
     def subscribe(self, client):
+        slot = _SubscriberSlot(client, maxlen=self.max_queue)
         with self.lock:
             self.subscribers.add(client)
+            self._slots[client] = slot
             latest = dict(self.latest)
-            sub_count = len(self.subscribers)
+            sub_count = len(self._slots)
         print(f"[State Broker] Client subscribed (Total active subscribers: {sub_count})")
         if latest:
-            try:
-                client.sendall((json.dumps(latest, separators=(",", ":")) + "\n").encode("utf-8"))
-            except OSError:
-                pass
+            initial = (json.dumps(latest, separators=(",", ":")) + "\n").encode("utf-8")
+            with slot.cond:
+                slot.queue.append(initial)
+        thread = threading.Thread(
+            target=self._writer_loop,
+            args=(slot,),
+            name="broker_subscriber_writer",
+            daemon=True,
+        )
+        thread.start()
 
     def unsubscribe(self, client):
         with self.lock:
             self.subscribers.discard(client)
-            sub_count = len(self.subscribers)
+            slot = self._slots.pop(client, None)
+            sub_count = len(self._slots)
+        if slot is not None:
+            with slot.cond:
+                slot.closed = True
+                slot.cond.notify_all()
         print(f"[State Broker] Client unsubscribed (Remaining subscribers: {sub_count})")
 
 

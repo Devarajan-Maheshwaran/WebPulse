@@ -581,13 +581,18 @@ Tests:
 python -m unittest discover -s tests -t .
 ```
 
-The GitHub workflow in `.github/workflows/research-tests.yml` runs a focused
-subset of these modules on pull requests to `main` and on pushes to `main`,
-with numpy, scipy, scikit-learn and opencv-python-headless only. It compiles
-the runtime modules and the benchmark analyzers. `tests.test_text_replay`
-imports `live_emotion_agent`, which needs the live runtime dependency set
-(websockets, python-dotenv, the audio stack), so it is not part of that focused
-job and must be run locally.
+The GitHub workflow in `.github/workflows/research-tests.yml` runs full test
+discovery (`python -m unittest discover -s tests -t . -v`) on pull requests to
+`main` and pushes to `main` (`sounddevice` is optional in `live_emotion_agent.py`,
+so `tests.test_text_replay` runs in headless CI alongside the rest of the suite).
+It also compiles the runtime modules and benchmark analyzers.
+
+In `benchmark/response_eval.py`, `evaluate_response(..., evaluator_version="v1")`
+is the default so the historical Checkpoint 1 deterministic counts remain
+reproducible and unchanged. Opt-in `evaluator_version="v2"` fixes `"beats per minute"`
+unit-precedence when `"variability"` appears earlier in the clause, expands
+abstention phrases, and checks `recorded_sensor_replay` present-tense framing;
+no historical responses were silently rescored.
 
 ## 12. Artifact inventory
 

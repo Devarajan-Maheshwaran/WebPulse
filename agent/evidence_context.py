@@ -4,18 +4,50 @@ import math
 import time
 
 
+def _safe_nonneg_int(value):
+    """Parse a non-negative integer ROI count; return None on malformed inputs."""
+    if value is None:
+        return 0
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer() or value < 0:
+            return None
+        return int(value)
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return 0
+        try:
+            parsed = float(stripped)
+        except ValueError:
+            return None
+        if not math.isfinite(parsed) or not parsed.is_integer() or parsed < 0:
+            return None
+        return int(parsed)
+    return None
+
+
 def build_evidence_context(state, *, now_unix=None, max_age_seconds=3.0):
     """Return a safe, explicit snapshot; never invent fallback measurements."""
     state = dict(state or {})
-    now_unix = time.time() if now_unix is None else float(now_unix)
+    try:
+        now_unix = time.time() if now_unix is None else float(now_unix)
+    except (TypeError, ValueError):
+        now_unix = float("nan")
     timestamp = state.get("timestamp_unix")
+    roi_count = _safe_nonneg_int(state.get("roi_count"))
 
     try:
         timestamp = float(timestamp)
     except (TypeError, ValueError):
         timestamp = None
 
-    if timestamp is None or not math.isfinite(timestamp):
+    if not math.isfinite(now_unix):
+        quality, reason, age = "UNAVAILABLE", "invalid_reference_timestamp", None
+    elif timestamp is None or not math.isfinite(timestamp):
         quality, reason, age = "UNAVAILABLE", "missing_evidence_timestamp", None
     else:
         age = max(0.0, now_unix - timestamp)
@@ -23,9 +55,11 @@ def build_evidence_context(state, *, now_unix=None, max_age_seconds=3.0):
             quality, reason = "UNAVAILABLE", "future_evidence_timestamp"
         elif age > max_age_seconds:
             quality, reason = "UNAVAILABLE", "stale_evidence"
-        elif not state.get("face_detected", False) or int(state.get("roi_count") or 0) == 0:
+        elif roi_count is None:
+            quality, reason = "UNAVAILABLE", "invalid_roi_count"
+        elif not state.get("face_detected", False) or roi_count == 0:
             quality, reason = "UNAVAILABLE", "face_or_roi_unavailable"
-        elif int(state.get("roi_count") or 0) < 3:
+        elif roi_count < 3:
             quality, reason = "WEAK_SIGNAL", "insufficient_roi_coverage"
         else:
             source_quality = str(state.get("quality_status", "UNAVAILABLE")).upper()
@@ -98,15 +132,25 @@ def build_evidence_context(state, *, now_unix=None, max_age_seconds=3.0):
 
     if quality == "GOOD" and heart_rate is None:
         quality, reason = "WEAK_SIGNAL", "heart_rate_measurement_missing"
+
+    if quality != "GOOD":
+        heart_rate = None
+        rmssd = None
+        arousal = None
+        stress = "UNAVAILABLE"
+        stress_source = None
+        raw_confidence = None
+        stress_raw_label = None
+
     return {
         "signal_quality": quality,
         "evidence_reason": str(reason),
         "evidence_age_seconds": round(age, 3) if age is not None else None,
         "evidence_timestamp_unix": timestamp,
-        "heart_rate": heart_rate if quality == "GOOD" else None,
-        "rmssd": rmssd if quality == "GOOD" else None,
-        "arousal": arousal if quality == "GOOD" else None,
-        "stress_state": stress if quality == "GOOD" else "UNAVAILABLE",
+        "heart_rate": heart_rate,
+        "rmssd": rmssd,
+        "arousal": arousal,
+        "stress_state": stress,
         "stress_classifier_source": stress_source,
         "stress_classifier_confidence": raw_confidence,
         "stress_classifier_raw_label": stress_raw_label,
@@ -124,7 +168,7 @@ def build_evidence_context(state, *, now_unix=None, max_age_seconds=3.0):
             state.get("voice_valence_source")
             if voice_valence is not None else None
         ),
-        "roi_count": int(state.get("roi_count") or 0),
+        "roi_count": roi_count if roi_count is not None else 0,
         # Provenance distinguishes live camera values from controlled replay.
         "evidence_source": str(state.get("evidence_source") or "camera_live"),
         "evidence_fixture_id": state.get("evidence_fixture_id"),
