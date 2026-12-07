@@ -281,6 +281,68 @@ class TestStateBrokerConcurrency(unittest.TestCase):
         server_sock.close()
         listener.close()
 
+    def test_end_to_end_writer_timeout_closes_real_broker_connection_and_reconnect_gets_latest(self):
+        store = StateStore(send_timeout=0.1)
+        orig_store = state_broker_mod.STORE
+        state_broker_mod.STORE = store
+        try:
+            with ThreadedBroker(("127.0.0.1", 0), BrokerHandler) as server:
+                port = server.server_address[1]
+                srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
+                srv_thread.start()
+
+                # Connect a real subscriber that stops reading so its outbound writer stalls
+                stalled_client = socket.create_connection(("127.0.0.1", port), timeout=2.0)
+                stalled_client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+                stalled_client.sendall(b'{"type":"subscribe"}\n')
+                deadline = time.monotonic() + 1.0
+                while len(store.subscribers) < 1 and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(len(store.subscribers), 1)
+
+                big_blob = "x" * (1024 * 1024)
+                for i in range(16):
+                    store.publish({"seq": i, "blob": big_blob, "stress_state": "NORMAL"})
+                    if len(store.subscribers) == 0:
+                        break
+
+                deadline = time.monotonic() + 2.0
+                while len(store.subscribers) > 0 and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertEqual(len(store.subscribers), 0)
+
+                # Publish a small post-timeout state; the stalled client must see EOF/error
+                # (not remain silently connected without updates)
+                store.publish({"seq": 999, "stress_state": "CALM"})
+                stalled_client.settimeout(1.0)
+                saw_close_or_reset = False
+                try:
+                    # Drain any buffered bytes that arrived before timeout, then expect EOF/reset
+                    for _ in range(512):
+                        chunk = stalled_client.recv(65536)
+                        if not chunk:
+                            saw_close_or_reset = True
+                            break
+                except TimeoutError:
+                    self.fail("Timed-out subscriber socket remained open (recv timed out instead of EOF/reset)")
+                except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+                    saw_close_or_reset = True
+                self.assertTrue(
+                    saw_close_or_reset,
+                    "Timed-out subscriber socket remained open instead of closing!",
+                )
+                stalled_client.close()
+
+                # A reconnecting subscriber must receive the latest state (seq=999)
+                reconn = socket.create_connection(("127.0.0.1", port), timeout=2.0)
+                reconn.sendall(b'{"type":"subscribe"}\n')
+                line = reconn.recv(4096).decode("utf-8").strip()
+                self.assertEqual(json.loads(line)["seq"], 999)
+                reconn.close()
+                server.shutdown()
+        finally:
+            state_broker_mod.STORE = orig_store
+
 
 if __name__ == "__main__":
     unittest.main()

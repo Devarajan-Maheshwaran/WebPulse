@@ -7,6 +7,7 @@ state, while Gemini Live subscribes to immediate JSON-line updates.
 from collections import deque
 import json
 import select
+import socket
 import socketserver
 import threading
 import time
@@ -74,7 +75,7 @@ class StateStore:
             try:
                 self._send_with_timeout(slot.client, message)
             except (OSError, TimeoutError):
-                self.unsubscribe(slot.client)
+                self.unsubscribe(slot.client, close_client=True)
                 return
 
     def publish(self, state):
@@ -123,7 +124,7 @@ class StateStore:
         )
         thread.start()
 
-    def unsubscribe(self, client):
+    def unsubscribe(self, client, *, close_client=False):
         with self.lock:
             self.subscribers.discard(client)
             slot = self._slots.pop(client, None)
@@ -132,6 +133,17 @@ class StateStore:
             with slot.cond:
                 slot.closed = True
                 slot.cond.notify_all()
+        if close_client:
+            if hasattr(client, "shutdown"):
+                try:
+                    client.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            if hasattr(client, "close"):
+                try:
+                    client.close()
+                except OSError:
+                    pass
         print(f"[State Broker] Client unsubscribed (Remaining subscribers: {sub_count})")
 
 
@@ -144,11 +156,13 @@ class BrokerHandler(socketserver.BaseRequestHandler):
         subscribed = False
         try:
             while True:
-                select.select([self.request], [], [])
                 try:
+                    select.select([self.request], [], [])
                     data = self.request.recv(4096)
                 except BlockingIOError:
                     continue
+                except (OSError, ValueError):
+                    break
                 if not data:
                     break
                 buffer += data.decode("utf-8")
