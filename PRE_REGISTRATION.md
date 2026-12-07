@@ -1,6 +1,6 @@
 # Pre-registration — checkpoint2_bc
 
-Committed before data collection. Git commit: <fill in> · Date: <fill in> · Seed: 20261207
+Committed before data collection. Git commit: `daa77878084a2421937a781e535000ebe4975622` · Date: `2026-12-07T17:29:37Z` · Seed: 20261207
 
 If any prediction below is added, removed or edited after the first live attempt, the edit and its timestamp must be recorded in §7. Numbers are not adjusted after the fact.
 
