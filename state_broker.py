@@ -6,6 +6,7 @@ state, while Gemini Live subscribes to immediate JSON-line updates.
 
 from collections import deque
 import json
+import select
 import socketserver
 import threading
 
@@ -27,6 +28,31 @@ class StateStore:
         self.send_timeout = send_timeout
         self.max_queue = max_queue
 
+    def _send_with_timeout(self, client, message):
+        # Never mutate client.settimeout(): BrokerHandler.handle() shares the
+        # same socket for recv(), so changing the socket timeout would cause
+        # quiet subscribers to time out on recv().
+        use_select = False
+        if hasattr(client, "fileno"):
+            try:
+                use_select = client.fileno() >= 0
+            except (OSError, ValueError):
+                use_select = False
+        if not use_select:
+            client.sendall(message)
+            return
+
+        view = memoryview(message)
+        sent = 0
+        while sent < len(view):
+            _, writable, _ = select.select([], [client], [], self.send_timeout)
+            if not writable:
+                raise TimeoutError("subscriber send timed out")
+            chunk_sent = client.send(view[sent:])
+            if chunk_sent <= 0:
+                raise ConnectionResetError("subscriber socket closed during send")
+            sent += chunk_sent
+
     def _writer_loop(self, slot):
         while True:
             with slot.cond:
@@ -36,9 +62,7 @@ class StateStore:
                     return
                 message = slot.queue.popleft()
             try:
-                if hasattr(slot.client, "settimeout"):
-                    slot.client.settimeout(self.send_timeout)
-                slot.client.sendall(message)
+                self._send_with_timeout(slot.client, message)
             except (OSError, TimeoutError):
                 self.unsubscribe(slot.client)
                 return
@@ -49,6 +73,11 @@ class StateStore:
             self.latest = dict(state)
             slots = list(self._slots.values())
             sub_count = len(slots)
+            for slot in slots:
+                with slot.cond:
+                    if not slot.closed:
+                        slot.queue.append(message)
+                        slot.cond.notify()
         hr = state.get("heart_rate")
         hr_str = f"{hr:.1f} BPM" if hr is not None else "Calibrating"
         stress = state.get("stress_state", "NORMAL")
@@ -59,11 +88,6 @@ class StateStore:
             f"| Source: {source} | Fixture: {fixture or '-'} "
             f"| Subscribers: {sub_count}"
         )
-        for slot in slots:
-            with slot.cond:
-                if not slot.closed:
-                    slot.queue.append(message)
-                    slot.cond.notify()
 
     def subscribe(self, client):
         slot = _SubscriberSlot(client, maxlen=self.max_queue)

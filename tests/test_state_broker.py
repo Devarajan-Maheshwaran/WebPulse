@@ -4,7 +4,8 @@ import threading
 import time
 import unittest
 
-from state_broker import StateStore
+from state_broker import BrokerHandler, StateStore, ThreadedBroker
+import state_broker as state_broker_mod
 
 
 class _SlowOrFailingSocket:
@@ -110,6 +111,87 @@ class TestStateBrokerConcurrency(unittest.TestCase):
         self.assertNotIn(dead_sock, store.subscribers)
         # Re-calling unsubscribe must remain idempotent and deadlock-free
         store.unsubscribe(dead_sock)
+
+    def test_quiet_connected_subscriber_survives_beyond_send_timeout(self):
+        store = StateStore(send_timeout=0.05)
+        orig_store = state_broker_mod.STORE
+        state_broker_mod.STORE = store
+        try:
+            with ThreadedBroker(("127.0.0.1", 0), BrokerHandler) as server:
+                port = server.server_address[1]
+                t = threading.Thread(target=server.serve_forever, daemon=True)
+                t.start()
+                client = socket.create_connection(("127.0.0.1", port), timeout=2.0)
+                client.sendall(b'{"type":"subscribe"}\n')
+                deadline = time.monotonic() + 1.0
+                while len(store.subscribers) < 1 and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(len(store.subscribers), 1)
+
+                # Trigger a first write so the writer touches slot.client, then send a
+                # harmless newline so BrokerHandler re-enters recv() with the mutated timeout
+                store.publish({"heart_rate": 70.0, "stress_state": "NORMAL", "seq": 1})
+                first = client.recv(4096).decode("utf-8").strip()
+                self.assertEqual(json.loads(first)["seq"], 1)
+                client.sendall(b"\n")
+
+                # Stay completely quiet longer than send_timeout (0.05s)
+                time.sleep(0.20)
+                self.assertEqual(len(store.subscribers), 1)
+
+                store.publish({"heart_rate": 75.0, "stress_state": "CALM", "seq": 99})
+                line = client.recv(4096).decode("utf-8").strip()
+                self.assertEqual(json.loads(line)["seq"], 99)
+                client.close()
+                server.shutdown()
+        finally:
+            state_broker_mod.STORE = orig_store
+
+    def test_concurrent_publish_order_matches_latest_and_overflow_drops_oldest(self):
+        store = StateStore(max_queue=4)
+        # Verify queue overflow retains newest states (drops oldest)
+        slow_sock = _SlowOrFailingSocket(delay=0.05)
+        store.subscribe(slow_sock)
+        for i in range(10):
+            store.publish({"seq": i, "stress_state": "NORMAL"})
+        time.sleep(0.6)
+        seqs = [json.loads(b.decode("utf-8"))["seq"] for b in slow_sock.sent]
+        self.assertEqual(seqs, sorted(seqs))
+        self.assertEqual(seqs[-1], 9)
+        store.unsubscribe(slow_sock)
+
+        # Verify concurrent publish/subscribe interleavings never deliver older state after newer
+        store2 = StateStore(max_queue=512)
+        c1, s1 = socket.socketpair()
+        c1.settimeout(2.0)
+        store2.subscribe(s1)
+
+        def pub_worker(start):
+            for k in range(50):
+                store2.publish({"seq": start + k, "stress_state": "NORMAL"})
+
+        t1 = threading.Thread(target=pub_worker, args=(0,))
+        t2 = threading.Thread(target=pub_worker, args=(1000,))
+        t1.start()
+        t2.start()
+        t1.join(timeout=5.0)
+        t2.join(timeout=5.0)
+
+        received = []
+        buf = b""
+        while len(received) < 100:
+            chunk = c1.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                if line:
+                    received.append(json.loads(line.decode("utf-8")))
+        self.assertEqual(received[-1], store2.latest)
+        store2.unsubscribe(s1)
+        c1.close()
+        s1.close()
 
 
 if __name__ == "__main__":
