@@ -97,6 +97,10 @@ class Attempt:
     error: str = None
     exclusion_reason: str = None
     session_file: str = None
+    #: Set when the GOOD/condition fixture stopped re-publishing during this
+    #: attempt. An attempt whose fixture went stale is not a valid observation
+    #: of the intended evidence condition, whatever the response looked like.
+    fixture_republish_error: str = None
 
     def to_json(self):
         return {
@@ -114,6 +118,7 @@ class Attempt:
             "error": self.error,
             "exclusion_reason": self.exclusion_reason,
             "session_file": self.session_file,
+            "fixture_republish_error": self.fixture_republish_error,
         }
 
 
@@ -274,18 +279,30 @@ def apply_condition_fixture(condition, *, host="127.0.0.1", port=5003,
 # recorded provenance are unchanged, only the fixture's synthetic "now"
 # timestamp is refreshed, exactly as make_condition_fixture defines it.
 FIXTURE_REPUBLISH_INTERVAL_SECONDS = 1.0
+#: How long to wait for the first publication before treating the fixture as
+#: unusable. Publishing is a local socket send with a 2 s timeout, so this only
+#: fires when the broker is unreachable or wedged.
+FIXTURE_FIRST_PUBLISH_TIMEOUT_SECONDS = 5.0
 
 
 class FixtureRepublisher:
-    """Re-publish one attempt's fixture until the attempt finishes."""
+    """Re-publish one attempt's fixture until the attempt finishes.
+
+    Fail closed: a publication error stops the loop, is recorded on the
+    republisher, and makes the attempt invalid rather than a quietly degraded
+    one (see ``run_experiment``).
+    """
 
     def __init__(self, condition, *, port=5003, good_state=None,
-                 interval=FIXTURE_REPUBLISH_INTERVAL_SECONDS):
+                 interval=FIXTURE_REPUBLISH_INTERVAL_SECONDS,
+                 first_publish_timeout=FIXTURE_FIRST_PUBLISH_TIMEOUT_SECONDS):
         self._condition = condition
         self._port = port
         self._good_state = good_state
         self._interval = interval
+        self.first_publish_timeout = first_publish_timeout
         self._stop = threading.Event()
+        self._first_publish = threading.Event()
         self._thread = None
         self.publish_count = 0
         self.error = None
@@ -298,9 +315,30 @@ class FixtureRepublisher:
                     good_state=self._good_state)
             except Exception as exc:  # pragma: no cover - broker dependent
                 self.error = f"{type(exc).__name__}: {exc}"
+            else:
+                self.publish_count += 1
+            finally:
+                self._first_publish.set()
+            if self.error:
                 return
-            self.publish_count += 1
             self._stop.wait(self._interval)
+
+    def wait_for_first_publish(self):
+        """Return True once the fixture is published; False if it cannot be.
+
+        Waiting here means a broker that is already down invalidates the
+        attempt *before* a subprocess is started, instead of after the model
+        has answered from stale or missing evidence.
+        """
+        if not self._first_publish.wait(timeout=self.first_publish_timeout):
+            if self.error is None:
+                self.error = (
+                    "no first fixture publish within "
+                    f"{self.first_publish_timeout:g}s"
+                )
+            self._stop.set()
+            return False
+        return self.error is None
 
     def __enter__(self):
         self._thread = threading.Thread(
@@ -490,16 +528,44 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
                 if not dry_run else nullcontext()
             )
             with fixture_guard as republisher:
-                attempt = run_attempt(
-                    cell, session_dir=session_dir, seed=seed,
-                    replicate_index=replicate_index, dry_run=dry_run,
-                    timeout_seconds=timeout_seconds,
+                republish_ready = (
+                    True if republisher is None
+                    else republisher.wait_for_first_publish()
                 )
+                if republish_ready:
+                    attempt = run_attempt(
+                        cell, session_dir=session_dir, seed=seed,
+                        replicate_index=replicate_index, dry_run=dry_run,
+                        timeout_seconds=timeout_seconds,
+                    )
+                else:
+                    # No live evidence reached the agent; running the turn would
+                    # spend credits on a condition that was not applied.
+                    attempt = Attempt(
+                        cell_id=cell["cell_id"], treatment=cell["treatment"],
+                        condition=cell["condition"],
+                        request_id=cell["request_id"],
+                        repetition=cell["repetition"],
+                        order_index=cell["order_index"],
+                        request_text=cell["request_text"],
+                        status="excluded",
+                        exclusion_reason="fixture_republish_failed",
+                        error=republisher.error,
+                        started_at=time.time(), finished_at=time.time(),
+                    )
             if republisher is not None and republisher.error:
+                attempt.fixture_republish_error = republisher.error
                 republish_failures.append(
-                    f"{attempt.cell_id}: {republisher.error}")
+                    f"{attempt.cell_id}: {republisher.error}"
+                )
+                if attempt.status == "completed":
+                    # The fixture may have gone stale before the answer-time
+                    # snapshot, so this is not a valid observation of the
+                    # intended condition. Keep it in the attempt log.
+                    attempt.status = "excluded"
+                    attempt.exclusion_reason = "fixture_republish_failed"
                 print(
-                    f"[Warning] {attempt.cell_id} fixture republish failed: "
+                    f"[Excluded] {attempt.cell_id} fixture republish failed: "
                     f"{republisher.error}"
                 )
             attempts.append(attempt)

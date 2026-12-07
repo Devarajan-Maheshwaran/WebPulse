@@ -29,17 +29,15 @@ Thumbs.db
 
 # Session data can contain speech transcripts and personal information.
 # Keep experiment exports local; only publish anonymized aggregates after review.
-sessions/*.json
-sessions/*.csv
+# Everything under sessions/ is local: JSON and CSV logs, but also the .txt/.md
+# run notes and logs written beside them. Only the placeholder is tracked.
+sessions/*
 !sessions/.gitkeep
 
 # Whisper model cache
 *.pt
 
 /data
-# Pilot/smoke/quarantine subdirectories also carry personal transcripts — keep local
-sessions/**/*.json
-sessions/**/*.csv
 
 # Scratch space for ad-hoc verification scripts — contents are never committed
 scratch/*

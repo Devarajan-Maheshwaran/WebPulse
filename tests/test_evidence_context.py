@@ -149,6 +149,30 @@ class TestEvidenceContext(unittest.TestCase):
         self.assertIsNone(result["voice_valence"])
         self.assertFalse(result["voice_valence_available"])
 
+    def test_malformed_roi_count_fails_closed_to_unavailable(self):
+        for bad_roi in ("bad", [], float("nan"), float("inf"), -1, True):
+            state = self.base()
+            state["roi_count"] = bad_roi
+            result = build_evidence_context(state, now_unix=101.0)
+            self.assertEqual(result["signal_quality"], "UNAVAILABLE")
+            self.assertEqual(result["evidence_reason"], "invalid_roi_count")
+            self.assertEqual(result["roi_count"], 0)
+            self.assertIsNone(result["heart_rate"])
+            self.assertFalse(result["stress_estimate_available"])
+
+    def test_missing_heart_rate_downgrade_clears_all_stress_fields(self):
+        state = self.base()
+        state["heart_rate"] = None
+        result = build_evidence_context(state, now_unix=101.0)
+        self.assertEqual(result["signal_quality"], "WEAK_SIGNAL")
+        self.assertEqual(result["evidence_reason"], "heart_rate_measurement_missing")
+        self.assertEqual(result["stress_state"], "UNAVAILABLE")
+        self.assertFalse(result["stress_estimate_available"])
+        self.assertIsNone(result["stress_classifier_source"])
+        self.assertIsNone(result["stress_classifier_confidence"])
+        self.assertIsNone(result["stress_classifier_raw_label"])
+        self.assertIsNone(result["stress_confidence_semantics"])
+
 
 if __name__ == "__main__":
     unittest.main()

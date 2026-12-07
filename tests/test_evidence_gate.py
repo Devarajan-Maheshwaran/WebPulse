@@ -52,6 +52,14 @@ class TestEvidenceGate(unittest.TestCase):
     def test_nan_snr_is_weak(self):
         self.assertEqual(self.decide(snr_db=float("nan")).status, "WEAK_SIGNAL")
 
+    def test_non_finite_or_malformed_inputs_fail_closed(self):
+        self.assertEqual(self.decide(fps=float("nan")).status, "CALIBRATING")
+        self.assertEqual(self.decide(fps=float("inf")).status, "CALIBRATING")
+        self.assertEqual(self.decide(sample_count=None).status, "CALIBRATING")
+        self.assertEqual(self.decide(roi_count=None).status, "UNAVAILABLE")
+        self.assertEqual(self.decide(roi_count="bad").status, "UNAVAILABLE")
+        self.assertEqual(self.decide(minimum_seconds=float("nan")).status, "CALIBRATING")
+
 
 if __name__ == "__main__":
     unittest.main()

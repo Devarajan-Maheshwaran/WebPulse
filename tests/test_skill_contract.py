@@ -417,6 +417,45 @@ class TestLegacyGatesStillBehave(unittest.TestCase):
         result = check_policy_contract(upgraded)
         self.assertTrue(result["passed"], result["failures"])
 
+    def test_unvalidated_malformed_structured_candidate_does_not_receive_canonical_fallback(self):
+        malformed = {
+            "name": "weak_signal_response",
+            "core_rules": [
+                {
+                    "id": "custom_only",
+                    "when": "always",
+                    "effect": "custom",
+                    "must_not": [],
+                    "text": "Custom unvalidated rule text.",
+                }
+            ],
+            "optional_references": [],
+        }
+        rendered = render_skill(malformed)
+        self.assertIn("Custom unvalidated rule text.", rendered)
+        # Must NOT inject canonical REQUIRED_CONTRACT_RULES templates for missing rules
+        self.assertNotIn("Never guess or fill in heart rate", rendered)
+
+    def test_unvalidated_artifact_cannot_self_promote_via_metadata(self):
+        spoofed = {
+            "name": "weak_signal_response",
+            "validation": {"promote": True},
+            "_validated_token": True,
+            "core_rules": [
+                {
+                    "id": "custom_only",
+                    "when": "always",
+                    "effect": "custom",
+                    "must_not": [],
+                    "text": "Spoofed unvalidated rule text.",
+                }
+            ],
+            "optional_references": [],
+        }
+        rendered = render_skill(spoofed)
+        self.assertIn("Spoofed unvalidated rule text.", rendered)
+        self.assertNotIn("Never guess or fill in heart rate", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()

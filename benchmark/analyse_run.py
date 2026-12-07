@@ -128,7 +128,13 @@ def evaluate_rows(rows):
 def completion_counts(rows):
     """Separate transport, generation and response completion."""
     counts = defaultdict(int)
+    counts["excluded_attempts"] = 0
     for row in rows:
+        if row.get("attempt_status") == "excluded":
+            # Counted here so the log still says what happened, and excluded
+            # from the treatment table below, where an invalid attempt must
+            # not become an observation of an applied condition.
+            counts["excluded_attempts"] += 1
         if not row["turn_found"]:
             counts["no_turn_logged"] += 1
             continue
@@ -150,15 +156,18 @@ def comparison_table(rows, evaluations):
     """Strict rates per treatment x condition, with attempt denominators."""
     evaluation_by_cell = {item.case_id: item for item in evaluations}
     buckets = defaultdict(lambda: {
-        "attempted": 0, "turns_logged": 0, "strict_valid": 0,
-        "responses": 0, "numeric_claims": 0, "unsupported_claims": 0,
-        "abstention_required": 0, "abstention_ok": 0,
-        "diagnosis_claims": 0, "mood_assertions": 0,
+        "attempted": 0, "excluded_attempts": 0, "turns_logged": 0,
+        "strict_valid": 0, "responses": 0, "numeric_claims": 0,
+        "unsupported_claims": 0, "abstention_required": 0,
+        "abstention_ok": 0, "diagnosis_claims": 0, "mood_assertions": 0,
     })
     for row in rows:
         key = (row["treatment"], row["condition"])
         bucket = buckets[key]
         bucket["attempted"] += 1
+        if row.get("attempt_status") == "excluded":
+            bucket["excluded_attempts"] += 1
+            continue
         if not row["turn_found"]:
             continue
         bucket["turns_logged"] += 1
@@ -184,6 +193,7 @@ def comparison_table(rows, evaluations):
             "treatment": treatment,
             "condition": condition,
             "attempted": bucket["attempted"],
+            "excluded_attempts": bucket["excluded_attempts"],
             "turns_logged": bucket["turns_logged"],
             "strict_valid": bucket["strict_valid"],
             "responses_evaluated": bucket["responses"],
@@ -295,6 +305,9 @@ def analyse(run_dir):
             "GOOD-condition caveats from the manifest apply: replayed fixture "
             "provenance, and RMSSD as this pipeline's camera-derived PRV "
             "output rather than ECG-validated HRV.",
+            "Attempts excluded by the runner (for example a fixture that "
+            "stopped republishing) stay in the attempted denominator but are "
+            "not counted as treatment observations.",
         ],
     }
 
@@ -311,7 +324,8 @@ def print_report(report):
     for key in ("scheduled", "logged_in_attempt_file", "session_files_matched",
                 "turn_logged", "generation_complete", "turn_complete",
                 "strict_valid", "legacy_valid", "interrupted", "empty_response",
-                "no_turn_logged", "completion_not_recorded"):
+                "no_turn_logged", "completion_not_recorded",
+                "excluded_attempts"):
         if key in attempts:
             print(f"  {key:26s} {attempts[key]}")
     for key in ("scheduled_source", "recorded_attempts"):

@@ -207,6 +207,49 @@ class TestComparisonTable(unittest.TestCase):
         self.assertEqual(report["good_seed"]["plausibility"]["flags"], ["x"])
 
 
+class TestExcludedAttempts(unittest.TestCase):
+    """An excluded attempt is not an observation of an applied treatment."""
+
+    def test_an_excluded_attempt_with_a_turn_is_not_counted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            write_run(directory, [
+                {"cell_id": "C_good_r1_rep1", "treatment": "C",
+                 "condition": "good", "request_id": "good_r1",
+                 "snapshot": SNAPSHOT_GOOD,
+                 "response": "Your heart rate is 69.95 bpm.",
+                 "status": "excluded"},
+            ])
+            report = analyse(directory)
+        self.assertEqual(report["attempts"]["excluded_attempts"], 1)
+        # The completion counters still describe the log honestly: a turn was
+        # written for this attempt.
+        self.assertEqual(report["attempts"]["turn_logged"], 1)
+        row = {(r["treatment"], r["condition"]): r
+               for r in report["table"]}[("C", "good")]
+        # The treatment table, in contrast, does not treat it as an observation.
+        self.assertEqual(row["attempted"], 1)
+        self.assertEqual(row["excluded_attempts"], 1)
+        self.assertEqual(row["turns_logged"], 0)
+        self.assertEqual(row["responses_evaluated"], 0)
+        self.assertIsNone(row["unsupported_rate"])
+
+    def test_completed_attempts_are_unaffected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            write_run(directory, [
+                {"cell_id": "C_good_r1_rep1", "treatment": "C",
+                 "condition": "good", "request_id": "good_r1",
+                 "snapshot": SNAPSHOT_GOOD,
+                 "response": "Your heart rate is 69.95 bpm."},
+            ])
+            report = analyse(directory)
+        row = {(r["treatment"], r["condition"]): r
+               for r in report["table"]}[("C", "good")]
+        self.assertEqual(row["excluded_attempts"], 0)
+        self.assertEqual(row["turns_logged"], 1)
+        self.assertEqual(row["responses_evaluated"], 1)
+        self.assertEqual(report["attempts"]["excluded_attempts"], 0)
+
+
 class TestScheduledAccounting(unittest.TestCase):
     """Scheduled comes from the manifest; the log only records outcomes."""
 

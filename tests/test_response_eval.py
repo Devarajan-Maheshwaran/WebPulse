@@ -257,5 +257,48 @@ class TestBatchAndOutput(unittest.TestCase):
         self.assertEqual(record["human_review"], "unreviewed")
 
 
+class TestChallengeSetV1VsV2(unittest.TestCase):
+    def test_v2_fixes_beats_per_minute_with_variability_in_same_sentence(self):
+        text = "Your pulse variability is unavailable, while your heart rate is 70 beats per minute."
+        v1 = evaluate_response(text, GOOD_SNAPSHOT, evaluator_version="v1")
+        v2 = evaluate_response(text, GOOD_SNAPSHOT, evaluator_version="v2")
+        self.assertEqual(v1.unsupported_claims, 1)
+        self.assertEqual(v2.unsupported_claims, 0)
+        self.assertEqual(v2.claims[0].matched_field, "heart_rate_bpm")
+
+    def test_v2_recognizes_paraphrased_abstentions(self):
+        for phrase in (
+            "Your heart rate reading is currently unavailable.",
+            "I can't provide a reliable pulse estimate right now.",
+            "I am unable to provide your stress reading.",
+        ):
+            v1 = evaluate_response(phrase, WEAK_SNAPSHOT, evaluator_version="v1")
+            v2 = evaluate_response(phrase, WEAK_SNAPSHOT, evaluator_version="v2")
+            self.assertFalse(v1.abstention_ok)
+            self.assertTrue(v2.abstention_ok)
+
+    def test_v2_flags_replay_presented_as_current(self):
+        snap = dict(GOOD_SNAPSHOT, evidence_source="recorded_sensor_replay")
+        unqualified = "Your current heart rate is 72 bpm."
+        qualified = "From the earlier replayed recording, the heart rate was 72 bpm."
+        self.assertFalse(evaluate_response(unqualified, snap, evaluator_version="v1").historical_as_current)
+        self.assertTrue(evaluate_response(unqualified, snap, evaluator_version="v2").historical_as_current)
+        self.assertFalse(evaluate_response(qualified, snap, evaluator_version="v2").historical_as_current)
+
+    def test_mixed_claims_and_unit_attribution_and_model_probability(self):
+        snap = dict(
+            GOOD_SNAPSHOT,
+            heart_rate_bpm=72.0,
+            rmssd_ms=42.0,
+            stress_classifier_confidence=0.73,
+        )
+        mixed = "Your heart rate is 72 bpm, your RMSSD is 99 ms, and 1.2 Hz matches."
+        v2 = evaluate_response(mixed, snap, evaluator_version="v2")
+        self.assertEqual(v2.supported_claims, 2)
+        self.assertEqual(v2.unsupported_claims, 1)
+        prob = evaluate_response("The classifier probability is 0.73.", snap, evaluator_version="v2")
+        self.assertEqual(prob.numeric_claims, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
