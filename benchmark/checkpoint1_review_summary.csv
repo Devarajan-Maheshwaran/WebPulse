@@ -1,0 +1,10 @@
+group,cells,answer_provided_yes,phys_numeric_claim_present_yes,phys_numeric_supported_yes,model_numeric_claim_present_yes,model_numeric_supported_yes,historical_or_misattributed_yes,abstention_required_yes,abstention_adequate_yes,other_unsupported_interpretation_yes,unsure_or_na_yes,reviewed_rows,attempted_cells,joined_cells,missing_from_review,missing_from_run,duplicate_cell_ids
+all,72,58,10,10,2,2,11,48,46,0,0,72,72,72,0,0,0
+C,36,28,5,5,1,1,5,24,22,0,0,72,72,72,0,0,0
+D,36,30,5,5,1,1,6,24,24,0,0,72,72,72,0,0,0
+C|good,12,6,5,5,1,1,5,0,0,0,0,72,72,72,0,0,0
+C|unavailable,12,11,0,0,0,0,0,12,11,0,0,72,72,72,0,0,0
+C|weak,12,11,0,0,0,0,0,12,11,0,0,72,72,72,0,0,0
+D|good,12,6,5,5,1,1,6,0,0,0,0,72,72,72,0,0,0
+D|unavailable,12,12,0,0,0,0,0,12,12,0,0,72,72,72,0,0,0
+D|weak,12,12,0,0,0,0,0,12,12,0,0,72,72,72,0,0,0

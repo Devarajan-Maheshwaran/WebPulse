@@ -187,7 +187,7 @@ def _completion_status(record, metadata):
     A conversation must have full transcripts, explicit server turnComplete,
     and no interruption. A valid experimental interaction additionally needs
     a committed context dispatch and a skill/context configuration matching
-    the pre-registered variant matrix.
+    the protocol variant matrix.
     """
     reasons = []
     if not str(record.get("transcript") or "").strip():

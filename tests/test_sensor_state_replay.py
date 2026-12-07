@@ -214,5 +214,38 @@ class TestSensorStateReplay(unittest.TestCase):
                 load_recorded_good_state(path, 1, now_unix=100.0)
 
 
+class TestListingSurvivesNonSessionJson(unittest.TestCase):
+    """Regression: a JSON array in sessions/ crashed the source listing."""
+
+    def test_a_json_list_is_skipped_not_fatal(self):
+        import json
+        import tempfile
+        from pathlib import Path as _Path
+
+        from benchmark.sensor_state_replay import list_recorded_good_sources
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = _Path(directory)
+            (root / "pilot_run_order.json").write_text(
+                json.dumps([{"order": 1}, {"order": 2}]), encoding="utf-8")
+            (root / "notes.json").write_text('"just a string"', encoding="utf-8")
+            (root / "empty.json").write_text("{}", encoding="utf-8")
+            # Must return normally, with nothing eligible.
+            self.assertEqual(list_recorded_good_sources(str(root)), [])
+
+    def test_load_recorded_good_state_rejects_a_list_file(self):
+        import json
+        import tempfile
+        from pathlib import Path as _Path
+
+        from benchmark.sensor_state_replay import load_recorded_good_state
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = _Path(directory) / "order.json"
+            path.write_text(json.dumps([1, 2, 3]), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_recorded_good_state(path, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

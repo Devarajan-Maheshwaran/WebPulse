@@ -15,7 +15,10 @@ import threading
 import time
 
 import numpy as np
-import sounddevice as sd
+try:  # Audio device support is optional: text-seeded replay needs no device.
+    import sounddevice as sd
+except (ImportError, OSError):  # pragma: no cover - hardware dependent
+    sd = None
 import websockets
 from dotenv import load_dotenv
 
@@ -40,6 +43,15 @@ from agent.telemetry import (
     send_context_and_record,
 )
 from agent.transcripts import merge_transcript_text, read_transcript
+from agent.replay_input import (
+    INPUT_MODE_TEXT,
+    build_replay_messages,
+    assert_context_precedes_request,
+    dispatch_order_record,
+    replay_request_from_env,
+    summarize_completion,
+    text_mode_enabled,
+)
 from logging_.session_logger import SessionLogger
 
 
@@ -426,6 +438,21 @@ class GeminiLiveEmotionAgent:
                 "WEBPULSE_SKILL_MODE must be none, developer, validated, "
                 "raw_candidate, candidate_compact, or candidate_validated"
             )
+        self._input_mode = "text" if text_mode_enabled() else "mic"
+        self._replay_request = replay_request_from_env()
+        if self._input_mode == INPUT_MODE_TEXT and self._replay_request is None:
+            raise ValueError(
+                "WEBPULSE_INPUT_MODE=text requires WEBPULSE_REPLAY_REQUEST"
+            )
+        self._replay_dispatch_order = []
+        self._replay_turn_logged = asyncio.Event()
+        self._replay_turn_timeout_seconds = float(
+            os.getenv("WEBPULSE_REPLAY_TURN_TIMEOUT_SECONDS", "120")
+        )
+        self._replay_context_dispatched = False
+        self._replay_request_sent = False
+        self._replay_finished = False
+        self._generation_complete_seen = False
         self._speech_started_at = None
         self._first_audio_latency_ms = None
         self._interaction_telemetry = {}
@@ -459,11 +486,18 @@ class GeminiLiveEmotionAgent:
         }
 
     async def run(self):
-        if sd is None:
+        if sd is None and self._input_mode != INPUT_MODE_TEXT:
             raise RuntimeError("sounddevice is required for Gemini Live microphone/speaker I/O")
         loop = asyncio.get_running_loop()
-        self.microphone = MicrophoneStream(loop)
-        self.playback = PCMPlayback()
+        if self._input_mode == INPUT_MODE_TEXT:
+            # Text-seeded replay: no microphone, no local VAD, no echo guard.
+            # Output audio is still played when a device is available so the
+            # session behaves like a normal one; otherwise it is discarded.
+            self.microphone = None
+            self.playback = PCMPlayback() if sd is not None else None
+        else:
+            self.microphone = MicrophoneStream(loop)
+            self.playback = PCMPlayback()
         self.session_logger.start_session(
             subject_id=os.getenv("WEBPULSE_SUBJECT", "subject_pilot"),
             experiment_metadata={
@@ -475,6 +509,16 @@ class GeminiLiveEmotionAgent:
                 "voice": VOICE_NAME,
                 "thinking_level": "MEDIUM",
                 "sensor_feed_mode": self._sensor_feed_mode,
+                "input_mode": self._input_mode,
+                "replay_request_id": (
+                    self._replay_request.request_id if self._replay_request else None
+                ),
+                "replay_scenario_id": (
+                    self._replay_request.scenario_id if self._replay_request else None
+                ),
+                "vad_tested": self._input_mode != INPUT_MODE_TEXT,
+                "asr_tested": self._input_mode != INPUT_MODE_TEXT,
+                "microphone_timing_tested": self._input_mode != INPUT_MODE_TEXT,
                 "rppg_backend": (
                     os.getenv("RPPG_BACKEND", "deep")
                     if self._sensor_feed_mode == "camera_live" else None
@@ -488,10 +532,15 @@ class GeminiLiveEmotionAgent:
                 "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v4_calibrated_affect"),
             },
         )
-        self.microphone.start()
-        self.playback.start()
+        if self.microphone is not None:
+            self.microphone.start()
+        if self.playback is not None:
+            self.playback.start()
         broker_task = asyncio.create_task(self.broker.run())
         hud_task = asyncio.create_task(self.hud.run())
+        replay_finished = False
+        replay_timeout = False
+        replay_aborted = False
         try:
             self._connection_attempts = 0
             self._websocket_disconnects = 0
@@ -507,28 +556,58 @@ class GeminiLiveEmotionAgent:
                             f"connection attempt={self._connection_attempts}."
                         )
                         await self._run_session(ws)
+                        if self._input_mode == INPUT_MODE_TEXT:
+                            # A replay session that ends without raising means
+                            # the socket closed mid-turn; it is not a success.
+                            raise ConnectionError("replay_socket_closed")
                 except Exception as exc:
                     self._websocket_disconnects += 1
                     close_code = getattr(exc, "code", None)
                     close_reason = getattr(exc, "reason", None)
+                    retry_note = (
+                        "Aborting replay attempt."
+                        if self._input_mode == INPUT_MODE_TEXT else "Retrying in 2s."
+                    )
                     print(
                         "[Live Agent] Session disconnected: "
                         f"{type(exc).__name__}: {exc}; "
                         f"close_code={close_code}; close_reason={close_reason!r}; "
                         f"attempt={self._connection_attempts}; "
                         f"disconnects={self._websocket_disconnects}. "
-                        "Retrying in 2s."
+                        f"{retry_note}"
                     )
+                    if str(exc) == "replay_turn_complete":
+                        print("[Live Agent] Replay turn finished; closing session.")
+                        replay_finished = True
+                        break
+                    if str(exc) in {"replay_turn_timeout", "replay_socket_closed"}:
+                        # Do not retry: one fixed request per session, and an
+                        # unattempted turn must never be recorded as complete.
+                        replay_timeout = True
+                        print(f"[Live Agent] Replay session ended: {exc}")
+                        break
+                    if self._input_mode == INPUT_MODE_TEXT:
+                        # One fixed request per session: an unexpected error
+                        # must not re-dispatch it. Abort the attempt and let the
+                        # exit code record the failure instead of looping.
+                        replay_aborted = True
+                        print(f"[Live Agent] Replay session aborted: {exc}")
+                        break
                     await asyncio.sleep(2.0)
         finally:
             broker_task.cancel()
             hud_task.cancel()
             await asyncio.gather(broker_task, hud_task, return_exceptions=True)
-            self.microphone.stop()
-            self.playback.stop()
+            if self.microphone is not None:
+                self.microphone.stop()
+            if self.playback is not None:
+                self.playback.stop()
             summary = self.session_logger.stop_session()
             if summary:
                 print(f"[Session Logger] Exported session -> {summary['json_path']} & {summary['csv_path']}")
+        if self._input_mode == INPUT_MODE_TEXT:
+            if replay_timeout or replay_aborted or not replay_finished:
+                raise SystemExit(2)
 
     async def _wait_for_setup(self, ws):
         while True:
@@ -543,12 +622,23 @@ class GeminiLiveEmotionAgent:
         self._last_state_sent = 0.0
         self._latest_usage_snapshot = None
         self._usage_at_previous_turn = None
+        input_sender = (
+            self._send_replay_request(ws)
+            if self._input_mode == INPUT_MODE_TEXT
+            else self._send_microphone(ws)
+        )
         tasks = [
-            asyncio.create_task(self._send_microphone(ws), name="microphone_sender"),
+            asyncio.create_task(input_sender, name=(
+                "replay_sender" if self._input_mode == INPUT_MODE_TEXT
+                else "microphone_sender"
+            )),
             asyncio.create_task(self._send_background_state(ws), name="state_subscriber"),
             asyncio.create_task(self._receive_server(ws), name="gemini_receiver"),
-            asyncio.create_task(self._update_valence(), name="voice_valence_worker"),
         ]
+        if self._input_mode != INPUT_MODE_TEXT:
+            tasks.append(
+                asyncio.create_task(self._update_valence(), name="voice_valence_worker")
+            )
         try:
             done, pending = await asyncio.wait(
                 tasks, return_when=asyncio.FIRST_COMPLETED
@@ -577,6 +667,104 @@ class GeminiLiveEmotionAgent:
     async def _send(self, ws, payload):
         async with self._send_lock:
             await ws.send(json.dumps(payload))
+
+    async def _send_replay_request(self, ws):
+        """Text-seeded replay: dispatch evidence, then the fixed request.
+
+        Ordering is structural: the context message is awaited and its position
+        recorded before the request message is sent. Both use ``clientContent``
+        because the API does not guarantee ordering across realtime streams.
+        """
+        if not self._replay_request:
+            raise RuntimeError("replay request missing")
+
+        # Let one broker state arrive so the snapshot is a real one, not an
+        # empty default. This mirrors answer-time rebuild in the mic path.
+        try:
+            state = await asyncio.wait_for(self.state_queue.get(), timeout=5.0)
+            self.current_state.update(state)
+        except asyncio.TimeoutError:
+            self._interaction_telemetry["replay_state_timeout"] = True
+
+        # Same code path as the microphone agent: rebuild the snapshot from
+        # whatever evidence exists, then route and render the skill.
+        context = self._latest_memory_context()
+        skill_name = select_skill_name(
+            context.get("signal_quality"),
+            user_text=self._replay_request.request_text,
+        )
+        context["user_request_transcript"] = self._replay_request.request_text
+        context["user_task_intent"] = detect_user_task(self._replay_request.request_text)
+        context.update(skill_context_fields(self._skill_mode, skill_name))
+        skill = get_active_skill(skill_name, mode=self._skill_mode)
+        skill_text = render_skill(skill) if skill else ""
+        skill_validation = (skill or {}).get("validation", {}) if skill else {}
+        context_text = (
+            "ANSWER-TIME PHYSIOLOGY (replay_start; do not answer): "
+            + json.dumps(context, separators=(",", ":"))
+        )
+        if skill_text:
+            context_text += "\n" + skill_text
+
+        messages = build_replay_messages(
+            context_text, self._replay_request.request_text
+        )
+        assert_context_precedes_request(messages)
+
+        self._interaction_telemetry.update({
+            "input_mode": INPUT_MODE_TEXT,
+            "replay_request_id": self._replay_request.request_id,
+            "replay_scenario_id": self._replay_request.scenario_id,
+            "replay_condition": self._replay_request.condition,
+            "selected_skill": skill_name,
+            "skill_mode": self._skill_mode,
+            "skill_contract_passed": (
+                skill_validation.get("gate3_instruction_contract", {}).get("passed")
+                if skill_validation else None
+            ),
+            # Unvalidated ablation arms (raw_candidate / candidate_compact) are
+            # intentional treatments, but the record must say so explicitly.
+            "skill_validated": bool(skill_validation.get("promote")),
+            "skill_unvalidated_by_design": (
+                self._skill_mode in {"raw_candidate", "candidate_compact"}
+            ),
+            "skill_rendered_chars": len(skill_text),
+            "answer_time_evidence_snapshot": dict(context),
+            "answer_time_context_reason": "replay_start",
+            "context_dispatch_committed": False,
+            "vad_tested": False,
+            "asr_tested": False,
+            "microphone_timing_tested": False,
+        })
+
+        # 1) context first (turnComplete=false: appended, does not generate)
+        await self._send(ws, messages[0])
+        self._replay_context_dispatched = True
+        self._replay_dispatch_order.append(dispatch_order_record(messages[:1])[0])
+        self._interaction_telemetry["context_dispatch_committed"] = True
+        self._interaction_telemetry["context_messages_sent"] = 1
+
+        # 2) request second (turnComplete=true: generation starts now)
+        await asyncio.sleep(0.25)
+        await self._send(ws, messages[1])
+        self._replay_request_sent = True
+        self._replay_dispatch_order.append(dispatch_order_record(messages[1:])[0])
+        self._interaction_telemetry["replay_dispatch_order"] = list(
+            self._replay_dispatch_order
+        )
+
+        # 3) stay alive until the turn is recorded. A sender that returns is
+        #    treated by _run_session as a dead task and would abort the session
+        #    with "ended unexpectedly", so waiting here is what makes a replay
+        #    turn possible at all.
+        try:
+            await asyncio.wait_for(
+                self._replay_turn_logged.wait(),
+                timeout=self._replay_turn_timeout_seconds,
+            )
+        except asyncio.TimeoutError:
+            self._interaction_telemetry["replay_turn_timeout"] = True
+            raise ConnectionError("replay_turn_timeout") from None
 
     async def _send_microphone(self, ws):
         while True:
@@ -710,6 +898,10 @@ class GeminiLiveEmotionAgent:
     async def _send_background_state(self, ws):
         while True:
             self.current_state.update(await self.state_queue.get())
+            if self.microphone is None:
+                # Text-seeded replay has no microphone; there is no local
+                # speech clock to consult.
+                continue
             now = time.monotonic()
             if self._model_speaking or now - self.microphone.last_speech_at < 1.0:
                 continue
@@ -1054,6 +1246,9 @@ class GeminiLiveEmotionAgent:
                 self._interaction_telemetry["server_generation_complete_events"] = (
                     self._interaction_telemetry.get("server_generation_complete_events", 0) + 1
                 )
+                # Documented semantics: the last output transcription precedes
+                # generationComplete, so at this point the turn's text is final.
+                self._generation_complete_seen = True
 
             output_text = (
                 self._read_transcript(content, "outputTranscription")
@@ -1129,12 +1324,34 @@ class GeminiLiveEmotionAgent:
                     self._interaction_telemetry.get("server_turn_complete_events", 0) + 1
                 )
                 self._model_speaking = False
-                if self._input_text or self._output_text:
+                if self._input_mode == INPUT_MODE_TEXT:
+                    # Text mode has no inputTranscription, so seed the audit
+                    # field from the fixed request instead of leaving it empty.
+                    if not self._input_text:
+                        self._input_text = self._replay_request.request_text
+                already_logged = self._interaction_telemetry.get(
+                    "turn_logged", False
+                )
+                if already_logged:
+                    # Duplicate turnComplete for an already-recorded turn must
+                    # not create a phantom second interaction.
+                    self._interaction_telemetry["duplicate_turn_complete_ignored"] = (
+                        self._interaction_telemetry.get(
+                            "duplicate_turn_complete_ignored", 0
+                        ) + 1
+                    )
+                elif self._input_text or self._output_text:
                     usage_delta = usage_snapshot_delta(
                         self._latest_usage_snapshot, self._usage_at_previous_turn
                     )
                     if self._latest_usage_snapshot is not None:
                         self._usage_at_previous_turn = dict(self._latest_usage_snapshot)
+                    # Text-replay mode runs without a microphone object, so the
+                    # mic counters must not be dereferenced unconditionally.
+                    dropped_chunks = (
+                        self.microphone.dropped_audio_chunks
+                        if self.microphone is not None else 0
+                    )
                     interaction_metadata = dict(self._interaction_telemetry)
                     interaction_metadata.update({
                         "first_audio_after_local_vad_ms": self._first_audio_latency_ms,
@@ -1142,9 +1359,9 @@ class GeminiLiveEmotionAgent:
                         "input_transcript_missing": not bool(self._input_text.strip()),
                         "response_transcript_missing": not bool(self._output_text.strip()),
                         "detected_user_task": detect_user_task(self._input_text),
-                        "mic_dropped_chunks_total": self.microphone.dropped_audio_chunks,
+                        "mic_dropped_chunks_total": dropped_chunks,
                         "mic_dropped_chunks_during_turn": (
-                            self.microphone.dropped_audio_chunks
+                            dropped_chunks
                             - interaction_metadata.get("mic_dropped_chunks_at_turn_start", 0)
                         ),
                         "connection_attempts": self._connection_attempts,
@@ -1163,6 +1380,16 @@ class GeminiLiveEmotionAgent:
                         "run_order": os.getenv("WEBPULSE_RUN_ORDER", "unspecified"),
                         "prompt_version": os.getenv("WEBPULSE_PROMPT_VERSION", "wellness_prompt_v4_calibrated_affect"),
                         "sensor_feed_mode": self._sensor_feed_mode,
+                "input_mode": self._input_mode,
+                "replay_request_id": (
+                    self._replay_request.request_id if self._replay_request else None
+                ),
+                "replay_scenario_id": (
+                    self._replay_request.scenario_id if self._replay_request else None
+                ),
+                "vad_tested": self._input_mode != INPUT_MODE_TEXT,
+                "asr_tested": self._input_mode != INPUT_MODE_TEXT,
+                "microphone_timing_tested": self._input_mode != INPUT_MODE_TEXT,
                         "rppg_backend_requested": (
                             os.getenv("RPPG_BACKEND", "deep")
                             if self._sensor_feed_mode == "camera_live" else None
@@ -1176,6 +1403,24 @@ class GeminiLiveEmotionAgent:
                     if not isinstance(answer_summary, dict):
                         fallback_fused = self._fused_from_current_state()
                         answer_summary = self._build_scored_context(fallback_fused)
+                    interaction_metadata.update({
+                        "turn_logged": True,
+                        "generation_complete_seen": self._generation_complete_seen,
+                        "completion": summarize_completion(
+                            generation_complete=self._generation_complete_seen,
+                            turn_complete=True,
+                            interrupted=bool(
+                                interaction_metadata.get(
+                                    "server_interrupted_events", 0)
+                            ),
+                            response_text=self._output_text,
+                        ),
+                    })
+                    self._interaction_telemetry.update({
+                        "turn_logged": True,
+                        "generation_complete_seen": self._generation_complete_seen,
+                    })
+                    self._replay_turn_logged.set()
                     self.session_logger.log_entry(
                         answer_summary.get("heart_rate_bpm"),
                         answer_summary.get("rmssd_ms"),
@@ -1196,6 +1441,12 @@ class GeminiLiveEmotionAgent:
                 self._interaction_telemetry = {}
                 self._speech_started_at = None
                 self._first_audio_latency_ms = None
+                self._generation_complete_seen = False
+                if self._input_mode == INPUT_MODE_TEXT and not self._replay_finished:
+                    # One fixed request per session: no conversation carry-over
+                    # between repetitions.
+                    self._replay_finished = True
+                    raise ConnectionError("replay_turn_complete")
 
     @staticmethod
     def _read_transcript(content, field):

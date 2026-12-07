@@ -10,6 +10,14 @@ import json
 from pathlib import Path
 import re
 
+from agent.skill_contract import (
+    CONTRACT_VERSION,
+    build_contract_rules,
+    check_policy_contract,
+    normalize_rule,
+    render_contract_rules,
+)
+
 REQUIRED_INVARIANTS = {
     "only_use_vitals_when_signal_quality_good",
     "abstain_when_evidence_is_calibrating_weak_or_unavailable",
@@ -213,16 +221,24 @@ def evaluate_response_text(response_text, signal_quality):
 
 
 def validate_candidate_skill(skill, held_out_scenarios):
-    """Both gates must pass before a candidate can be promoted."""
+    """All gates must pass before a candidate can be promoted.
+
+    Gate 1 (structural invariants) and Gate 2 (deterministic policy contract)
+    are unchanged. Gate 3 (instruction contract) is new: it checks the rules the
+    model will actually be shown, which gates 1 and 2 never inspected.
+    """
     gate1 = check_faithfulness(skill)
     gate2 = evaluate_skill_scenarios(skill, held_out_scenarios) if gate1["passed"] else {
         "passed": False, "passed_cases": 0, "total_cases": len(held_out_scenarios),
         "cases": [], "skipped": "faithfulness_gate_failed",
     }
+    gate3 = check_policy_contract(skill)
     return {
-        "promote": gate1["passed"] and gate2["passed"],
+        "promote": gate1["passed"] and gate2["passed"] and gate3["passed"],
         "gate1_faithfulness": gate1,
         "gate2_policy_contract": gate2,
+        "gate3_instruction_contract": gate3,
+        "contract_version": CONTRACT_VERSION,
     }
 
 
@@ -262,7 +278,7 @@ def get_active_skill(name, mode="validated"):
     """Load a skill under an ablation mode.
 
     raw_candidate: candidate JSON without validation or compaction (B).
-    developer: human-authored, uncompressed skill (C).
+    developer: developer skill baseline, uncompressed (C).
     candidate_compact: candidate JSON compacted without validation (D1).
     candidate_validated: candidate JSON validated but uncompressed (D2).
     validated: candidate JSON validated and compacted (D).
@@ -391,10 +407,25 @@ def select_skill_name(
     return "context_aware_conversation"
 
 
+def _rules_are_structured(skill):
+    rules = skill.get("core_rules") or []
+    return bool(rules) and all(isinstance(rule, dict) for rule in rules)
+
+
 def render_skill(skill):
-    """Render core rules plus optional references unless compacted."""
+    """Render the model-facing instruction text for one skill.
+
+    Contract-validated skills render from validated structure: required rules
+    come from the trusted template or from candidate prose whose exact wording
+    is attested by digest. Unvalidated modes (``raw_candidate`` arms, legacy
+    free-text developer skills) render verbatim, because those arms exist
+    precisely to show what an unchecked artifact looks like.
+    """
     lines = [f"ACTIVE WEBPULSE SKILL: {skill['name']}"]
-    lines.extend(f"- {rule}" for rule in skill.get("core_rules", []))
+    if _rules_are_structured(skill):
+        lines.extend(render_contract_rules(skill))
+    else:
+        lines.extend(f"- {rule}" for rule in skill.get("core_rules", []))
     references = skill.get("optional_references", [])
     if references and not skill.get("compacted", False):
         lines.append("OPTIONAL REFERENCES")

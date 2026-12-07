@@ -82,9 +82,7 @@ the bottom of this document.
   handed to the websocket client, not TLS/WebSocket wire overhead.
 - The first-audio latency begins at local VAD detection, not the exact
   physical onset of the user's speech or cloud request dispatch.
-- No CAST-Phys/WESAD/CleanerPPG held-out dataset benchmark has been run in
-  this branch. Webcam, ONNX hardware, API quota, participant data, and
-  reference sensors are not available in the GitHub connector environment.
+- No held-out evaluation of the camera pipeline against reference physiological measurements is reported in this repository.
 
 - The WESAD stress proxy is not a validated psychological stress measurement.
   The trained classifier was trained on chest-derived WESAD features, whereas
@@ -182,7 +180,7 @@ in `benchmark/README.md`.
   empty-input turns were excluded from response-success and safety rates,
   including three system-error responses, all in B; 94 turns are
   protocol-valid under the analyzer's metadata gates.
-  Results committed in the root README ("Pilot ablation results") with
+  Results committed in the root README ("Results") with
   `benchmark/ablation_summary.csv`; `sessions/pilot/` is excluded from
   version control by the `.gitignore` update. Review labels were AI-drafted
   (deterministic fixture rules + rubric) and then **human-verified
@@ -193,3 +191,143 @@ in `benchmark/README.md`.
   runtime model default was aligned with the pilot configuration
   (`gemini-3.8-live-extended-thinking`) rather than the previously
   documented `gemini-3.1-flash-live-preview`.
+
+## Checkpoint 1 text-replay review (2026-12-07)
+
+A 72-response C vs D checkpoint ran under a text replay: one fixed request per
+session (2 treatments x 3 evidence conditions x 4 wordings x 3 repetitions).
+All 72 scheduled cells completed with no interruption and no exclusion; the
+analyzer joined 72 attempts to 72 session files one-to-one.
+
+- **Review.** Labels were drafted by the AI agent against the rubric and
+  corrected during review; the 72 final labels were then confirmed row by row
+  by the project author, with no change after that confirmation. Record it as
+  AI-prefilled and human-confirmed, not as independent or blinded human
+  review: the drafter could see arm identity. The corrections are not
+  cosmetic and must not be described as "no changes": 25 of the 72 draft rows
+  carry a recorded correction (14 `answer_provided=no` deferrals, 9
+  `historical no->yes` on present-tense replay framing), and two of those rows
+  (R08, R48) are marked as a later v3 revision over the 0.73
+  classifier-probability claim. The ledger keeps only the latest note per row,
+  so it cannot show whether R08 and R48 were also revised at v2; the count of
+  distinct corrected rows is 25 either way. The revision ledger is private
+  because it quotes responses.
+- **Results.** 58 answers and 14 non-answers (12 GOOD deferrals plus two
+  C-condition deferrals where declining was required); 10 physiological
+  numeric claims, all consistent with the dispatched snapshot; 2
+  classifier-probability claims, both consistent; 11 responses presenting
+  replayed evidence as current (C 5, D 6); 0 other unsupported
+  interpretations; 46/48 adequate abstentions (inadequate: both C).
+- **Deterministic pass, separate scoring.** 11 numeric claims in 10
+  responses, 2 unsupported, 10/48 recognised abstentions, 0 replay-as-current
+  flags. The abstention gap is the `ABSTENTION_PHRASES` list in
+  `benchmark/response_eval.py`; a second known defect matches the variability
+  pattern before "beats per minute". Both are reported, not patched, so the
+  evaluation of record stays reproducible.
+- **Privacy.** Public artifacts are allow-listed labels only
+  (`benchmark/review_export.py`): cell identity, treatment, condition,
+  repetition, and judgement fields. No transcripts, responses, notes, session
+  paths, or blinding keys are exported.
+
+### Fixes carried into this checkpoint
+
+- **Freshness of the GOOD fixture.** The runner now re-publishes the fixture
+  once per second while the attempt runs (`FixtureRepublisher`), so a GOOD
+  snapshot does not silently age past the 3-second evidence gate. Values and
+  provenance are unchanged; only the synthetic transport timestamp is
+  refreshed.
+- **No re-dispatch on unexpected replay errors.** In text mode an unexpected
+  disconnect aborts the attempt and exits non-zero instead of retrying a
+  request that must be sent once.
+- **Microphone-less turn logging.** `mic_dropped_chunks_total` reads 0 when no
+  microphone object exists, instead of raising during the turn log write.
+- **Excluded attempts reach the attempt log.** A fixture-publish failure is
+  written to `attempts.jsonl` as well as the summary, so the analyzer cannot
+  undercount the schedule.
+- **Analyzer accounting.** `scheduled` is read from the manifest
+  (`design.attempted_cells`), with `recorded_attempts` and
+  `cells_without_recorded_outcome` reported separately, so a short schedule
+  and an interrupted run are distinguishable.
+- **RMSSD disclosure.** The manifest now names `rppg/hrv.py compute_rmssd`
+  and the standard definition, while still stating that the value is
+  camera-derived PRV rather than ECG-validated HRV; a test pins the formula.
+- **Provenance wording.** The GOOD caveat now says
+  `recorded_sensor_replay` rather than a synthetic fixture.
+
+### Seed disclosure (single-laptop selection)
+
+GOOD replay seeds were selected from camera recordings collected on a single
+laptop using the EfficientPhys backend. Few recordings met the predefined
+quality and cross-ROI agreement criteria, and the selected snapshot had
+additional plausibility concerns. These observations limit confidence in the
+physiological measurements and may affect reproducibility; they do not
+establish which component caused the low yield.
+
+## Artifact and documentation audit (2026-12-07, after PR #22)
+
+### Corrected descriptions
+
+- **Review wording.** The earlier text said the 72 final labels were confirmed
+  with "no changes", which read as if no label was ever revised. The correct
+  account is 25 corrected draft rows, two of them (R08, R48) marked as a later
+  v3 revision, followed by final confirmation of all 72 with no later change.
+- **Export contract.** `benchmark/README.md` described the export as rejecting
+  rows that carry private fields. The implementation is an allow-list:
+  `join_reviewed()` builds each record from `ROW_FIELDS` only, so unlisted
+  columns (notes, transcripts, session paths) are dropped before writing.
+  `validate_rows()` is the second guard, rejecting unknown or explicitly
+  forbidden keys and out-of-vocabulary values. The documentation now says
+  this, and says what the export does not guarantee.
+- **Pilot aggregate caveat.** `benchmark/ablation_summary.csv` reports
+  `unsupported_claim_rate` 1/15 for D and 2/14 for D1. Recomputing from the
+  committed `benchmark/review_labels.csv` with the current analyzer gives 0
+  for every skill-enabled variant (one unsupported claim in total, in A).
+  Those two cells do not reproduce from the committed labels and are most
+  plausibly from a pre-revision label state, which the repository cannot
+  confirm. The CSV is preserved as published rather than regenerated; the
+  root README reports the label-derived counts and states the mismatch.
+  A second, independent inconsistency rules out a simple "old labels" reading:
+  the same file records D as having 14 protocol-valid turns, yet a rate of 1/15
+  implies 15 reviewed rows for that variant, and 2/14 implies two flagged rows
+  in D1. Whatever produced those cells used a denominator that the file itself
+  does not otherwise use. The committed labels have contained exactly one
+  `unsupported_claim=true` (in A) in every revision reachable in Git, so the
+  generation-time input is absent from the repository. Conclusion: the cause
+  cannot be established; both artifacts are left unaltered.
+
+### Code corrections (future runs only)
+
+- **Export atomicity.** `export()` raises `JoinError` when the join is not
+  one-to-one *before* either table is written. Both tables are then staged to
+  temporary files, and only if both stages succeed are they moved into place,
+  with the previous files kept as `.bak` and restored if a `replace` fails
+  (`_stage_csv`, `_write_tables`). A validation failure therefore writes
+  nothing, and a write failure restores the previous pair. This is recovery,
+  not a true two-file transaction: a process crash *between* the two moves can
+  still leave one table newer than the other, and no claim beyond rollback on
+  error is made.
+- **Fixture republishing is fail-closed.** `FixtureRepublisher` now waits for
+  its first successful publication before the turn is started, and a
+  publication failure mid-attempt marks the attempt `excluded` with
+  `exclusion_reason=fixture_republish_failed` and the error in
+  `fixture_republish_error`, instead of producing only a warning. Excluded
+  attempts remain in the attempted denominator but are not counted as
+  treatment observations by `benchmark/analyse_run.py`, which reports
+  `excluded_attempts` per group.
+- **The historical run is unaffected.** The 72-response checkpoint completed
+  before this change; its `attempt_summary.json` records
+  `fixture_republish_failures: []` with 72 completed attempts and 0 excluded,
+  and its maximum answer-time evidence age is 0.026 s. No attempt in that run
+  was excluded for fixture publication.
+- **CI coverage.** The workflow now runs on pushes to `main` as well as pull
+  requests, compiles `benchmark/analyse_run.py`,
+  `benchmark/experiment_runner.py` and `benchmark/review_export.py`, and runs
+  `tests.test_analyse_run`, `tests.test_experiment_runner`,
+  `tests.test_review_export`, `tests.test_response_eval` and
+  `tests.test_skill_contract` alongside the existing modules. Two facts about
+  the merge into `main`: the PR #22 head (`d6e0998`) did run the focused
+  workflow successfully (run 47759445586), while the merge commit `bd88ba6`
+  has no check run of its own because `push` did not trigger on `main` before
+  this change. The merged tree is byte-identical to the tested head tree.
+  `tests.test_text_replay` is deliberately not in the focused job: it imports
+  `live_emotion_agent` and therefore the live runtime dependencies.
