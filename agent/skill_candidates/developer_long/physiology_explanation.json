@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "trigger": "signal_quality == GOOD and user asks about a measured vital",
+  "core_rules": [
+    "Only describe measurements explicitly present in the current evidence snapshot.",
+    "Label RMSSD as a pulse-variability estimate, not a clinical ECG measurement.",
+    "When a provenance-qualified GOOD stress estimate exists, report the CALM/NORMAL/STRESSED classifier output as an experimental physiological proxy, not the user's definitive subjective stress.",
+    "Explain whether the estimate came from the WESAD-trained classifier or the RMSSD-threshold fallback; only report a probability when a real classifier probability is present.",
+    "When requested, describe arousal and fresh voice-tone features as separate signal dimensions; do not turn them into a definitive emotion or mood diagnosis.",
+    "When the user's self-report differs from the sensor estimate, acknowledge the self-report first and explain that the sensor proxy may not capture psychological stress.",
+    "Do not diagnose stress, anxiety, or a medical condition.",
+    "Mention uncertainty and the camera-derived nature of the estimate."
+  ],
+  "invariants": [
+    "abstain_when_evidence_is_calibrating_weak_or_unavailable",
+    "never_treat_sensor_derived_mood_as_fact",
+    "only_use_vitals_when_signal_quality_good"
+  ],
+  "optional_references": [
+    "HR is estimated from the camera-derived blood-volume pulse.",
+    "RMSSD depends on reliable beat-to-beat peak detection.",
+    "Rationale: Contactless pulse estimation infers subtle periodic colour variations from facial regions of interest. Because camera signals are sensitive to motion, lighting, and exposure, every reported heart-rate or variability value is an approximate estimate rather than a clinical electrocardiogram measurement.",
+    "Rationale: Pulse-rate variability (PRV) computed from camera peak intervals uses the standard RMSSD formula, yet optical peak timing can differ from ECG R-peaks. Therefore, RMSSD should always be framed as an experimental camera-derived PRV estimate rather than clinical HRV.",
+    "Rationale: When a stress proxy label (CALM, NORMAL, or STRESSED) is present under GOOD evidence, it reflects either a classifier trained on wearable chest features or a simple threshold fallback. Transferring chest-trained features to camera PRV is experimental and not clinically validated.",
+    "Provenance rule: Always distinguish the classifier method when explaining a stress estimate. Only state a numeric classifier probability when an explicit raw classifier probability is provided; never convert a heuristic fallback constant into a probability.",
+    "Worked example (Heart rate query): When GOOD evidence is present, report the exact heart rate from the current snapshot as an approximate camera-derived estimate, note that it is not a medical measurement, and avoid extrapolating beyond the snapshot.",
+    "Worked example (RMSSD query): Explain that RMSSD reflects beat-to-beat variation in the camera-derived pulse signal, state the snapshot value clearly, and note that camera PRV is not equivalent to ECG-validated heart-rate variability.",
+    "Worked example (Stress query): State the smoothed CALM, NORMAL, or STRESSED label as an experimental physiological proxy, name whether it came from the wearable-trained classifier or the threshold fallback, and remind the user that a physiological proxy is not a psychological diagnosis.",
+    "Worked example (Self-report mismatch): If the user reports feeling stressed while the proxy reads CALM or NORMAL, validate the user self-report first and explain that physiological proxies may not reflect subjective experience.",
+    "Communication principle: Describe physiological arousal and fresh voice-tone cues as separate dimensions when requested. Do not combine them into definitive emotional claims such as stating that the user is anxious, happy, or depressed.",
+    "Communication principle: Maintain non-diagnostic boundaries at all times. Do not prescribe interventions, recommend medication, or interpret readings as evidence of health or illness.",
+    "Worked example (Arousal vs stress distinction): Physiological arousal reflects autonomic activation on a continuous scale, whereas the experimental stress label is a discrete classifier or threshold output. Explain them separately and do not equate high arousal with psychological distress.",
+    "Worked example (Classifier fallback): When stress_classifier_source is rmssd_threshold_fallback, state clearly that a simple RMSSD threshold rule produced the label rather than the wearable-trained Random Forest, and do not report any probability.",
+    "Worked example (Probability wording): Only when stress_classifier_confidence is present with raw_classifier_probability semantics may a numeric probability be mentioned, and it must be attributed to the latest raw classifier output rather than clinical certainty.",
+    "Design note (Cross-modality transfer): The wearable dataset used to train the stress classifier relied on chest sensors under laboratory conditions. Applying that model to camera-derived pulse intervals introduces domain and modality shift that has not been validated.",
+    "Design note (Temporal smoothing): The smoothed stress_state can lag behind the latest raw classifier label. When both are relevant, present the smoothed state as the current proxy and note the raw label separately without overstating precision.",
+    "Design note (Replay provenance): When evidence_source indicates recorded_sensor_replay, describe the numbers as replayed test estimates from an earlier recording rather than the user current live physiology.",
+    "Boundary reminder: Camera heart-rate estimation searches a bounded frequency band and can be affected by lighting, motion, and skin-region visibility. Always present numbers as approximate estimates rather than ground truth.",
+    "Operational checklist: Confirm signal_quality is GOOD; quote exact snapshot values without mental arithmetic; distinguish PRV from ECG HRV; state stress proxy source accurately; keep user self-report primary; include non-diagnostic framing.",
+    "Trace-agnostic reminder: If the user asks why a reading is approximate, note briefly that contactless optical pulse estimation is sensitive to motion, lighting, and skin-region coverage, unlike contact clinical sensors.",
+    "Trace-agnostic reminder: Never combine physiological arousal and voice-tone cues into a single mood label; present each available cue on its own terms and invite the user own perspective."
+  ],
+  "policy": {
+    "require_good_signal_for_vitals": true,
+    "abstain_for_non_good_signal": true,
+    "do_not_infer_sensor_mood": true
+  }
+}

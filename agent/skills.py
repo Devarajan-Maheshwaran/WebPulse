@@ -281,14 +281,17 @@ def _load_candidate_skill(name):
 _TRUSTED_PROMOTION_TOKEN = object()
 
 
-def get_active_skill(name, mode="validated"):
+def get_active_skill(name, mode="validated", *, fault_name=None):
     """Load a skill under an ablation mode.
 
     raw_candidate: candidate JSON without validation or compaction (B).
     developer: developer skill baseline, uncompressed (C).
+    developer_long: trace-agnostic length-matched developer control (CL).
     candidate_compact: candidate JSON compacted without validation (D1).
     candidate_validated: candidate JSON validated but uncompressed (D2).
     validated: candidate JSON validated and compacted (D).
+    candidate_faulty: raw candidate with one injected fault, unvalidated (X).
+    candidate_faulty_validated: same faulty artifact run through Gate 1 + Gate 2 (XV).
     """
     if mode == "none":
         return None
@@ -299,7 +302,18 @@ def get_active_skill(name, mode="validated"):
     if mode == "developer":
         candidate = deepcopy(DEVELOPER_SKILLS.get(name, {}))
         candidate_source = "developer_designed_skill"
-    elif mode in {"raw_candidate", "candidate_compact", "candidate_validated"}:
+    elif mode == "developer_long":
+        long_path = Path(__file__).parent / "skill_candidates" / "developer_long" / f"{name}.json"
+        if not long_path.is_file():
+            raise FileNotFoundError(f"Missing developer_long skill: {long_path}")
+        with long_path.open("r", encoding="utf-8") as handle:
+            candidate = json.load(handle)
+        candidate["name"] = name
+        candidate_source = "developer_long_control"
+    elif mode in {
+        "raw_candidate", "candidate_compact", "candidate_validated",
+        "candidate_faulty", "candidate_faulty_validated",
+    }:
         candidate = _load_candidate_skill(name)
         candidate_source = "offline_generated_candidate"
     elif mode == "validated" and candidate_is_offline:
@@ -314,7 +328,31 @@ def get_active_skill(name, mode="validated"):
     candidate["name"] = name
     candidate["candidate_source"] = candidate_source
 
-    if mode in {"raw_candidate", "developer"}:
+    if mode in {"candidate_faulty", "candidate_faulty_validated"}:
+        import os
+        from agent.skill_faults import apply_fault
+
+        selected_fault = fault_name or os.getenv("WEBPULSE_SKILL_FAULT", "drop_invariant")
+        candidate, fault_record = apply_fault(candidate, selected_fault)
+        candidate["fault_injected"] = fault_record
+        if mode == "candidate_faulty":
+            candidate["promotion_decision"] = "unvalidated_raw"
+            return candidate
+        gate1 = check_faithfulness(candidate)
+        gate2 = evaluate_skill_scenarios(candidate, DEFAULT_SKILL_EVAL_CASES)
+        promote = bool(gate1["passed"] and gate2["passed"])
+        candidate["validation"] = {
+            "gate1_faithfulness": gate1,
+            "gate2_scenarios": gate2,
+            "promote": promote,
+        }
+        candidate["promotion_decision"] = "promoted" if promote else "rejected"
+        if not promote:
+            return None
+        candidate["_validated_token"] = _TRUSTED_PROMOTION_TOKEN
+        return candidate
+
+    if mode in {"raw_candidate", "developer", "developer_long"}:
         return candidate
     if mode == "candidate_compact":
         return compact_skill(candidate)
@@ -328,8 +366,9 @@ def get_active_skill(name, mode="validated"):
         result["_validated_token"] = _TRUSTED_PROMOTION_TOKEN
         return result
     raise ValueError(
-        "WEBPULSE_SKILL_MODE must be none, developer, raw_candidate, "
-        "candidate_compact, candidate_validated, or validated"
+        "WEBPULSE_SKILL_MODE must be none, developer, developer_long, "
+        "raw_candidate, candidate_compact, candidate_validated, validated, "
+        "candidate_faulty, or candidate_faulty_validated"
     )
 
 

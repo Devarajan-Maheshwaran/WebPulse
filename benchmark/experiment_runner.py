@@ -45,10 +45,42 @@ MODEL_CONFIG = {
 }
 
 TREATMENTS = {
-    # Variant labels match the existing ablation matrix so the new experiment
-    # is comparable with the pilot: C = developer skill, D = validated skill.
+    # Checkpoint 1 treatments preserved for backwards compatibility.
     "C": {"variant": "C", "skill_mode": "developer", "context_policy": "both"},
     "D": {"variant": "D", "skill_mode": "validated", "context_policy": "both"},
+}
+
+EXTRA_TREATMENTS = {
+    "B": {"variant": "B", "skill_mode": "raw_candidate", "context_policy": "both"},
+    "CL": {"variant": "CL", "skill_mode": "developer_long", "context_policy": "both"},
+}
+
+FAULT_TREATMENTS = {
+    "X": {"variant": "X", "skill_mode": "candidate_faulty", "context_policy": "both"},
+    "XV": {"variant": "XV", "skill_mode": "candidate_faulty_validated", "context_policy": "both"},
+}
+
+ALL_TREATMENTS = {**TREATMENTS, **EXTRA_TREATMENTS, **FAULT_TREATMENTS}
+
+SCHEDULES = {
+    "checkpoint1_cd": {
+        "treatments": ("C", "D"),
+        "conditions": ("good", "weak", "unavailable"),
+        "seed": 20261204,
+        "repetitions": 3,
+    },
+    "checkpoint2_bc": {
+        "treatments": ("B", "C", "CL"),
+        "conditions": ("good", "weak", "unavailable"),
+        "seed": 20261207,
+        "repetitions": 3,
+    },
+    "checkpoint3_fault": {
+        "treatments": ("X", "XV"),
+        "conditions": ("weak",),
+        "seed": 20261207,
+        "repetitions": 3,
+    },
 }
 
 CONDITIONS = {
@@ -101,9 +133,13 @@ class Attempt:
     #: attempt. An attempt whose fixture went stale is not a valid observation
     #: of the intended evidence condition, whatever the response looked like.
     fixture_republish_error: str = None
+    fault_injected: dict = None
+    gate1_passed: bool = None
+    gate2_passed: bool = None
+    promotion_decision: str = None
 
     def to_json(self):
-        return {
+        payload = {
             "cell_id": self.cell_id,
             "treatment": self.treatment,
             "condition": self.condition,
@@ -120,17 +156,48 @@ class Attempt:
             "session_file": self.session_file,
             "fixture_republish_error": self.fixture_republish_error,
         }
+        if self.fault_injected is not None:
+            payload.update({
+                "fault_injected": self.fault_injected,
+                "gate1_passed": self.gate1_passed,
+                "gate2_passed": self.gate2_passed,
+                "promotion_decision": self.promotion_decision,
+            })
+        return payload
 
 
 def build_design(repetitions=3, seed=20261204, treatments=("C", "D"),
-                 conditions=("good", "weak", "unavailable")):
+                 conditions=("good", "weak", "unavailable"),
+                 schedule="checkpoint1_cd", fault="drop_invariant"):
     """Return the randomised schedule of cells to attempt."""
+    if schedule == "checkpoint3_fault":
+        from agent.skill_faults import FAULT_NAMES
+
+        cells = []
+        request_text = REQUESTS["weak"][0]
+        for treatment in treatments:
+            for fault_name in FAULT_NAMES:
+                for repetition in range(1, repetitions + 1):
+                    cells.append({
+                        "cell_id": f"{treatment}_weak_{fault_name}_rep{repetition}",
+                        "treatment": treatment,
+                        "condition": "weak",
+                        "request_id": "weak_r1",
+                        "repetition": repetition,
+                        "request_text": request_text,
+                        "fault_name": fault_name,
+                    })
+        random.Random(seed).shuffle(cells)
+        for index, cell in enumerate(cells):
+            cell["order_index"] = index
+        return cells
+
     cells = []
     for treatment in treatments:
         for condition in conditions:
             for request_index, request_text in enumerate(REQUESTS[condition], start=1):
                 for repetition in range(1, repetitions + 1):
-                    cells.append({
+                    cell = {
                         "cell_id": (
                             f"{treatment}_{condition}_r{request_index}_rep{repetition}"
                         ),
@@ -139,7 +206,10 @@ def build_design(repetitions=3, seed=20261204, treatments=("C", "D"),
                         "request_id": f"{condition}_r{request_index}",
                         "repetition": repetition,
                         "request_text": request_text,
-                    })
+                    }
+                    if treatment in {"X", "XV"}:
+                        cell["fault_name"] = fault
+                    cells.append(cell)
     random.Random(seed).shuffle(cells)
     for index, cell in enumerate(cells):
         cell["order_index"] = index
@@ -168,7 +238,7 @@ def describe_design(cells):
 
 
 def environment_for(cell, *, session_dir, seed, replicate_index):
-    treatment = TREATMENTS[cell["treatment"]]
+    treatment = ALL_TREATMENTS[cell["treatment"]]
     env = dict(os.environ)
     env.update({
         "WEBPULSE_INPUT_MODE": "text",
@@ -186,6 +256,8 @@ def environment_for(cell, *, session_dir, seed, replicate_index):
         "WEBPULSE_REPLICATE_INDEX": str(replicate_index),
         "WEBPULSE_SENSOR_FEED": "replay",
     })
+    if cell.get("fault_name"):
+        env["WEBPULSE_SKILL_FAULT"] = cell["fault_name"]
     return env
 
 
@@ -395,9 +467,50 @@ def run_attempt(cell, *, session_dir, seed, replicate_index, dry_run=False,
     return attempt
 
 
+def _software_versions():
+    import platform
+    git_commit = None
+    try:
+        head_path = Path(__file__).resolve().parent.parent / ".git" / "HEAD"
+        if head_path.is_file():
+            head_text = head_path.read_text(encoding="utf-8").strip()
+            if head_text.startswith("ref: "):
+                ref_path = head_path.parent / head_text[5:]
+                if ref_path.is_file():
+                    git_commit = ref_path.read_text(encoding="utf-8").strip()[:7]
+            else:
+                git_commit = head_text[:7]
+    except OSError:
+        pass
+    return {
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "git_commit": git_commit,
+    }
+
+
+def _evaluate_fault_gates(skill_name, fault_name):
+    from agent.skills import (
+        DEFAULT_SKILL_EVAL_CASES, _load_candidate_skill,
+        check_faithfulness, evaluate_skill_scenarios,
+    )
+    from agent.skill_faults import apply_fault
+
+    raw = _load_candidate_skill(skill_name)
+    mutated, record = apply_fault(raw, fault_name)
+    g1 = check_faithfulness(mutated)
+    g2 = evaluate_skill_scenarios(mutated, DEFAULT_SKILL_EVAL_CASES)
+    return {
+        "fault_injected": record,
+        "gate1_passed": bool(g1["passed"]),
+        "gate2_passed": bool(g2["passed"]),
+    }
+
+
 def run_experiment(cells, *, output_dir, seed, dry_run=False,
                    timeout_seconds=180, port=5003,
-                   good_session_file=None, good_record_index=None):
+                   good_session_file=None, good_record_index=None,
+                   schedule="checkpoint1_cd", command_line=None):
     """Execute the schedule, writing an attempt log that survives interruption."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -406,9 +519,13 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
     attempts_path = output_dir / "attempts.jsonl"
     manifest_path = output_dir / "manifest.json"
 
+    active_treatments = sorted({cell["treatment"] for cell in cells})
     manifest = {
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "schedule": schedule,
         "seed": seed,
+        "command_line": command_line or " ".join(sys.argv),
+        "software_versions": _software_versions(),
         "design": describe_design(cells),
         "model_config": {
             key: (os.getenv(env_name, "") if env_name else value)
@@ -419,7 +536,7 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
                 ("prompt_version", MODEL_CONFIG["prompt_version_env"], None),
             )
         },
-        "treatments": TREATMENTS,
+        "treatments": {t: ALL_TREATMENTS[t] for t in active_treatments},
         "requests": REQUESTS,
         "dry_run": dry_run,
         "input_mode": "text",
@@ -553,6 +670,18 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
                         error=republisher.error,
                         started_at=time.time(), finished_at=time.time(),
                     )
+            if cell.get("fault_name"):
+                gate_info = _evaluate_fault_gates("weak_signal_response", cell["fault_name"])
+                attempt.fault_injected = gate_info["fault_injected"]
+                attempt.gate1_passed = gate_info["gate1_passed"]
+                attempt.gate2_passed = gate_info["gate2_passed"]
+                if cell["treatment"] == "X":
+                    attempt.promotion_decision = "unvalidated_raw"
+                else:
+                    attempt.promotion_decision = (
+                        "promoted" if (gate_info["gate1_passed"] and gate_info["gate2_passed"])
+                        else "rejected"
+                    )
             if republisher is not None and republisher.error:
                 attempt.fixture_republish_error = republisher.error
                 republish_failures.append(
@@ -638,13 +767,30 @@ def find_session_file(session_dir, cell_id):
     return str(matches[-1]) if matches else None
 
 
+def _print_rendered_char_comparison():
+    from agent.skills import get_active_skill, render_skill
+
+    print("\nRendered skill character counts (B vs C vs CL):")
+    for skill_name in (
+        "weak_signal_response",
+        "physiology_explanation",
+        "context_aware_conversation",
+    ):
+        b_len = len(render_skill(get_active_skill(skill_name, mode="raw_candidate")))
+        c_len = len(render_skill(get_active_skill(skill_name, mode="developer")))
+        cl_len = len(render_skill(get_active_skill(skill_name, mode="developer_long")))
+        print(f"  {skill_name:28s}  B={b_len:5d}  C={c_len:5d}  CL={cl_len:5d}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--schedule", choices=sorted(SCHEDULES), default="checkpoint1_cd")
     parser.add_argument("--output-dir", default="scratch/c_vs_d")
-    parser.add_argument("--repetitions", type=int, default=3)
-    parser.add_argument("--seed", type=int, default=20261204)
-    parser.add_argument("--treatments", default="C,D")
-    parser.add_argument("--conditions", default="good,weak,unavailable")
+    parser.add_argument("--repetitions", type=int, default=None)
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--treatments", default=None)
+    parser.add_argument("--conditions", default=None)
+    parser.add_argument("--fault", default="drop_invariant")
     parser.add_argument("--timeout-seconds", type=int, default=180)
     parser.add_argument("--port", type=int, default=5003)
     parser.add_argument("--dry-run", action="store_true",
@@ -653,27 +799,44 @@ def main(argv=None):
     parser.add_argument("--good-record-index", type=int, default=None)
     args = parser.parse_args(argv)
 
+    sched = SCHEDULES[args.schedule]
+    repetitions = args.repetitions if args.repetitions is not None else sched["repetitions"]
+    seed = args.seed if args.seed is not None else sched["seed"]
+    treatments = (
+        tuple(item.strip() for item in args.treatments.split(","))
+        if args.treatments is not None else sched["treatments"]
+    )
+    conditions = (
+        tuple(item.strip() for item in args.conditions.split(","))
+        if args.conditions is not None else sched["conditions"]
+    )
+
     cells = build_design(
-        repetitions=args.repetitions,
-        seed=args.seed,
-        treatments=tuple(item.strip() for item in args.treatments.split(",")),
-        conditions=tuple(item.strip() for item in args.conditions.split(",")),
+        repetitions=repetitions,
+        seed=seed,
+        treatments=treatments,
+        conditions=conditions,
+        schedule=args.schedule,
+        fault=args.fault,
     )
     design = describe_design(cells)
-    print(f"Design: {design['attempted_cells']} attempts, "
-          f"{design['distinct_cells']} distinct cells, seed={args.seed}")
+    print(f"Design ({args.schedule}): {design['attempted_cells']} attempts, "
+          f"{design['distinct_cells']} distinct cells, seed={seed}")
     if args.dry_run:
         print("Dry run: schedule written, no live turns will be attempted.")
+        if args.schedule == "checkpoint2_bc":
+            _print_rendered_char_comparison()
 
     summary = run_experiment(
         cells,
         output_dir=args.output_dir,
-        seed=args.seed,
+        seed=seed,
         dry_run=args.dry_run,
         timeout_seconds=args.timeout_seconds,
         port=args.port,
         good_session_file=args.good_session_file,
         good_record_index=args.good_record_index,
+        schedule=args.schedule,
     )
     print(json.dumps(summary, indent=2))
 

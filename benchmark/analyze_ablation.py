@@ -338,6 +338,8 @@ def collect_records(session_dir, review_labels=None):
                 "affect_signal_pattern": answer_summary.get("affect_signal_pattern"),
                 "selected_skill": metadata.get("selected_skill"),
                 "selected_skill_source": metadata.get("selected_skill_source"),
+                "skill_rendered_chars": metadata.get("skill_rendered_chars"),
+                "replay_request_id": metadata.get("replay_request_id"),
                 "skill_compacted": _bool_or_none(metadata.get("skill_compacted")),
                 "skill_validation_passed": _bool_or_none(metadata.get("skill_validation_passed")),
                 "skill_gate1_passed": _bool_or_none(metadata.get("skill_gate1_passed")),
@@ -464,15 +466,152 @@ def write_summary(results, output_path):
         writer.writerows(results)
 
 
+def summarize_checkpoint2_bc(run_dir, review_labels=None):
+    """Summarize a checkpoint2_bc (B vs C vs CL) run with attribution contrasts."""
+    run_path = Path(run_dir)
+    attempts_path = run_path / "attempts.jsonl"
+    attempts = []
+    if attempts_path.is_file():
+        for line in attempts_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                attempts.append(json.loads(line))
+    session_rows = collect_records(run_path / "sessions", review_labels) if (run_path / "sessions").is_dir() else []
+    by_cell = {
+        row.get("replay_request_id") or row.get("cell_id"): row
+        for row in session_rows
+        if row.get("replay_request_id") or row.get("cell_id")
+    }
+
+    arms = ("B", "C", "CL")
+    table = []
+    by_arm = {}
+    for arm in arms:
+        arm_attempts = [a for a in attempts if a.get("treatment") == arm]
+        completed = [a for a in arm_attempts if a.get("status") == "completed"]
+        excluded = [a for a in arm_attempts if a.get("status") == "excluded"]
+        matched = [by_cell[a["cell_id"]] for a in completed if a.get("cell_id") in by_cell]
+        reviewed = [r for r in matched if r.get("success") is not None]
+        successful = [r for r in reviewed if r.get("success")]
+        tokens_vals = [r["total_tokens_delta"] for r in matched if r.get("total_tokens_delta") is not None]
+        total_tokens = sum(tokens_vals) if tokens_vals else None
+        skill_chars = [r["skill_rendered_chars"] for r in matched if r.get("skill_rendered_chars") is not None]
+        ctx_bytes = [r["context_payload_bytes"] for r in matched if r.get("context_payload_bytes") is not None]
+        unsup = sum(1 for r in matched if r.get("unsupported_claim") is True)
+        abst = sum(1 for r in matched if r.get("correct_abstention") is True)
+        row = {
+            "arm": arm,
+            "attempts": len(arm_attempts),
+            "completed": len(completed),
+            "excluded": len(excluded),
+            "success_rate": (len(successful) / len(reviewed)) if reviewed else None,
+            "tokens_per_success": (total_tokens / len(successful)) if (total_tokens is not None and successful) else None,
+            "total_tokens": total_tokens,
+            "mean_rendered_skill_chars": mean(skill_chars) if skill_chars else None,
+            "mean_context_bytes_per_turn": mean(ctx_bytes) if ctx_bytes else None,
+            "unsupported_claim_count": unsup,
+            "correct_abstention_count": abst,
+        }
+        table.append(row)
+        by_arm[arm] = row
+
+    def _contrast(a_key, b_key, label):
+        a, b = by_arm[a_key], by_arm[b_key]
+        tok_diff = (
+            a["tokens_per_success"] - b["tokens_per_success"]
+            if a["tokens_per_success"] is not None and b["tokens_per_success"] is not None
+            else None
+        )
+        ctx_diff = (
+            a["mean_context_bytes_per_turn"] - b["mean_context_bytes_per_turn"]
+            if a["mean_context_bytes_per_turn"] is not None and b["mean_context_bytes_per_turn"] is not None
+            else None
+        )
+        return {
+            "contrast": f"{a_key} vs {b_key}",
+            "isolates": label,
+            "tokens_per_success_diff": tok_diff,
+            "mean_context_bytes_diff": ctx_diff,
+        }
+
+    b_vs_c = _contrast("B", "C", "combined (source + length)")
+    cl_vs_c = _contrast("CL", "C", "length-only")
+    b_vs_cl = _contrast("B", "CL", "source-only (length-matched)")
+    residual_note = "Insufficient token data to compare B vs C and B vs CL residuals."
+    if b_vs_c["tokens_per_success_diff"] is not None and b_vs_cl["tokens_per_success_diff"] is not None:
+        if abs(b_vs_c["tokens_per_success_diff"]) > 0:
+            ratio = abs(b_vs_cl["tokens_per_success_diff"]) / abs(b_vs_c["tokens_per_success_diff"])
+            if ratio < 0.35:
+                residual_note = "B-vs-C's token gap largely disappears in B-vs-CL."
+            else:
+                residual_note = "B-vs-C's token gap does not largely disappear in B-vs-CL."
+        else:
+            residual_note = "B-vs-C token difference is zero."
+
+    return {
+        "schedule": "checkpoint2_bc",
+        "arms": table,
+        "attribution": {
+            "B_vs_C": b_vs_c,
+            "CL_vs_C": cl_vs_c,
+            "B_vs_CL": b_vs_cl,
+            "residual_note": residual_note,
+        },
+    }
+
+
+def summarize_checkpoint3_fault(run_dir):
+    """Emit per-fault Gate 1/2 rejection and escape counts for checkpoint3_fault."""
+    attempts_path = Path(run_dir) / "attempts.jsonl"
+    attempts = []
+    if attempts_path.is_file():
+        for line in attempts_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                attempts.append(json.loads(line))
+
+    by_fault = {}
+    for attempt in attempts:
+        if attempt.get("treatment") != "XV":
+            continue
+        fault = (attempt.get("fault_injected") or {}).get("fault_name") or "unknown"
+        bucket = by_fault.setdefault(fault, {
+            "fault": fault,
+            "attempts": 0,
+            "gate1_rejections": 0,
+            "gate2_rejections": 0,
+            "escapes": 0,
+        })
+        bucket["attempts"] += 1
+        g1 = attempt.get("gate1_passed")
+        g2 = attempt.get("gate2_passed")
+        if g1 is False:
+            bucket["gate1_rejections"] += 1
+        elif g2 is False:
+            bucket["gate2_rejections"] += 1
+        elif attempt.get("promotion_decision") == "promoted" or (g1 is True and g2 is True):
+            bucket["escapes"] += 1
+    return {"schedule": "checkpoint3_fault", "detection_table": list(by_fault.values())}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sessions", default="sessions", help="Directory of exported WebPulse JSON sessions")
     parser.add_argument("--review", default="benchmark/review_labels.csv", help="Manual reviewer labels CSV")
     parser.add_argument("--output", default="benchmark/ablation_summary.csv")
+    parser.add_argument("--schedule", choices=("pilot", "checkpoint2_bc", "checkpoint3_fault"), default="pilot")
+    parser.add_argument("--run-dir", default=None, help="Run directory for checkpoint2_bc or checkpoint3_fault")
     args = parser.parse_args()
 
     review_path = Path(args.review)
     labels = load_review_labels(review_path) if review_path.exists() else {}
+    if args.schedule == "checkpoint2_bc":
+        report = summarize_checkpoint2_bc(args.run_dir or "scratch/checkpoint2_bc", labels)
+        print(json.dumps(report, indent=2))
+        return
+    if args.schedule == "checkpoint3_fault":
+        report = summarize_checkpoint3_fault(args.run_dir or "scratch/checkpoint3_fault")
+        print(json.dumps(report, indent=2))
+        return
+
     rows = collect_records(args.sessions, labels)
     results = summarize(rows)
     write_summary(results, args.output)

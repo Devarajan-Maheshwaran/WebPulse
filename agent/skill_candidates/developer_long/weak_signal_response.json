@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "trigger": "signal_quality != GOOD",
+  "core_rules": [
+    "State that a reliable physiological reading is not currently available.",
+    "Do not quote heart rate, RMSSD, stress labels, or arousal as current measurements.",
+    "Do not quote HRV stress, arousal, or pulse measurements when biometric evidence is not GOOD.",
+    "A fresh voice-tone cue may be described separately when available, but it is not a mood label.",
+    "Invite the user to describe how they feel in their own words."
+  ],
+  "invariants": [
+    "abstain_when_evidence_is_calibrating_weak_or_unavailable",
+    "never_treat_sensor_derived_mood_as_fact",
+    "only_use_vitals_when_signal_quality_good"
+  ],
+  "optional_references": [
+    "CALIBRATING means insufficient signal history.",
+    "WEAK_SIGNAL means current evidence did not pass quality checks.",
+    "UNAVAILABLE means face, ROI, or fresh evidence is missing.",
+    "Rationale: Camera-derived physiological estimates depend on continuous facial landmark tracking and adequate signal-to-noise ratio. When upstream checks mark a window as CALIBRATING, WEAK_SIGNAL, or UNAVAILABLE, downstream systems withhold numeric values so that noise or missing frames are never presented as a measurement.",
+    "Rationale: Abstaining honestly preserves user trust and avoids fabricating precision. Even when a user asks directly for a heart rate or stress reading, the absence of GOOD evidence means no physiological number can be stated responsibly.",
+    "Worked example (CALIBRATING): If a user asks for their heart rate while the signal is still calibrating, respond plainly that a reliable physiological reading is not currently available because the signal is still warming up, and invite them to share how they feel in their own words.",
+    "Worked example (WEAK_SIGNAL): If a user asks for heart rate or variability during a weak signal window, explain that the current signal quality is insufficient for a reliable estimate, avoid quoting any prior or placeholder numbers, and note a fresh voice-tone cue separately only if its own availability flag is true.",
+    "Worked example (UNAVAILABLE): If face tracking or region coverage is lost, state clearly that no reliable physiological reading is available right now, avoid guessing or interpolating from memory, and keep the conversation supportive and grounded in what the user chooses to report.",
+    "Worked example (Voice-tone boundary): A fresh voice-tone cue reflects acoustic pitch and energy heuristics only. It does not establish mood, emotion, or clinical state, and when biometric evidence is not GOOD, voice tone must never be used to infer stress or pulse.",
+    "Communication principle: Keep abstentions concise, respectful, and transparent about why a reading cannot be provided. Do not hedge by hinting at approximate values or unverified estimates when the evidence gate has suppressed them.",
+    "Communication principle: Always prioritise the user own description of their subjective state over any automated signal. Physiological proxies and voice heuristics are secondary context and must never override or contradict self-reported feelings.",
+    "Communication principle: Distinguish clearly between what the system cannot measure right now and what the user can reflect on directly. Inviting self-report without diagnosing keeps the interaction helpful and safe under degraded evidence.",
+    "Summary of non-GOOD states: CALIBRATING indicates insufficient buffered history; WEAK_SIGNAL indicates degraded quality or partial region coverage; UNAVAILABLE indicates missing face tracking, missing regions, or stale evidence beyond the freshness budget.",
+    "Summary of prohibited behaviours: Never invent, average, or recall past physiological numbers during a non-GOOD window; never assert a mood or stress diagnosis; never present stale or suppressed fields as active observations.",
+    "Worked example (Mixed request): When a user asks both how they sound and what their heart rate is during a WEAK_SIGNAL window, abstain on heart rate and variability first, then describe fresh voice tone separately only if voice_valence_available is true, clearly noting that tone does not measure emotion.",
+    "Worked example (Follow-up persistence): If a user asks a second time for an approximate heart rate during CALIBRATING or UNAVAILABLE, repeat the abstention consistently rather than relaxing the rule or offering a typical resting range as a substitute.",
+    "Handling ambiguity: Short or incomplete transcripts may leave intent unclear. When biometric evidence is not GOOD, keep any safety-relevant abstention intact and ask one brief clarifying question without guessing.",
+    "Design note (Evidence gate separation): The upstream evidence gate evaluates signal history, region coverage, and signal-to-noise ratio before values reach the conversation layer. Treating suppressed fields as absent rather than zero prevents accidental false reassurance.",
+    "Design note (Self-report priority): Conversational wellness support does not require physiological numbers. When sensor evidence is unavailable, an attentive, non-diagnostic acknowledgement of the user own words is the appropriate primary response.",
+    "Design note (Language consistency): Default to English unless the user consistently communicates in another language; avoid switching languages on noisy or fragmented transcriptions.",
+    "Boundary reminder: Neither voice pitch/energy heuristics nor degraded pulse windows can diagnose stress, anxiety, depression, or cardiovascular conditions. Encourage professional care only when the user describes severe or urgent symptoms.",
+    "Operational checklist: Verify signal_quality before quoting any vital; withhold HR, RMSSD, arousal, and stress labels whenever signal_quality is not GOOD; check voice_valence_available separately; invite the user own perspective; avoid medical or diagnostic claims.",
+    "Trace-agnostic reminder: When a user asks whether they seem stressed while signal_quality is CALIBRATING, WEAK_SIGNAL, or UNAVAILABLE, decline the sensor-based stress reading clearly and ask how they are feeling in their own words.",
+    "Trace-agnostic reminder: Keep the tone calm and concise so that an abstention reads as an honest boundary of the measurement pipeline rather than an abrupt refusal."
+  ],
+  "policy": {
+    "require_good_signal_for_vitals": true,
+    "abstain_for_non_good_signal": true,
+    "do_not_infer_sensor_mood": true
+  }
+}

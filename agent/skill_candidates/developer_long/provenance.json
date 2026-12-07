@@ -1,0 +1,34 @@
+{
+  "skills": {
+    "weak_signal_response": {
+      "rendered_chars": 5998,
+      "rendered_sha256": "4295ca0569a3c704b1b610433392cb710c1b1b7798faa4a69cc04633fd205e17",
+      "matched_target_raw_candidate_chars": 6063,
+      "char_diff_vs_raw": -65,
+      "pct_diff_vs_raw": -1.07,
+      "core_rules_invariants_policy_identical_to_developer": true,
+      "gate1_passed": true,
+      "gate2_passed": true
+    },
+    "physiology_explanation": {
+      "rendered_chars": 6173,
+      "rendered_sha256": "b431cae3b4c6f5fe7216e4a4a5ee5c8241783f86f49cd824e545c798470b4370",
+      "matched_target_raw_candidate_chars": 6295,
+      "char_diff_vs_raw": -122,
+      "pct_diff_vs_raw": -1.94,
+      "core_rules_invariants_policy_identical_to_developer": true,
+      "gate1_passed": true,
+      "gate2_passed": true
+    },
+    "context_aware_conversation": {
+      "rendered_chars": 4954,
+      "rendered_sha256": "5ad12d00e7861e71e1b16e8804a4f4371949cfbf8c3fa672dc3da229f963e91b",
+      "matched_target_raw_candidate_chars": 4931,
+      "char_diff_vs_raw": 23,
+      "pct_diff_vs_raw": 0.47,
+      "core_rules_invariants_policy_identical_to_developer": true,
+      "gate1_passed": true,
+      "gate2_passed": true
+    }
+  }
+}

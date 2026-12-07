@@ -137,16 +137,28 @@ def find_pulse_peaks(filtered_signal, fps, min_bpm=55.0, max_bpm=130.0):
     return peaks
 
 
-def compute_rmssd(peak_indices, fps):
-    """
-    Compute Root Mean Square of Successive Differences (RMSSD) of inter-beat intervals (IBI).
-    Formula: RMSSD = sqrt( mean( (RR_i+1 - RR_i)^2 ) )
+# Resting-adult plausibility ceiling and artifact-fraction limit for camera PRV.
+# Resting adult RMSSD is typically ~19-75 ms; values above 120 ms at resting
+# heart rates imply implausible beat-to-beat swings (e.g. >15 BPM alternating
+# beats at 76 BPM) and indicate missed or spurious peak detections.
+# Reference basis: Suzuki et al. (2021) and Schmidt et al. (2018) in docs/REFERENCES.md.
+MAX_PLAUSIBLE_RESTING_RMSSD_MS = 120.0
+MAX_REJECTED_RR_FRACTION = 0.25
+
+
+def compute_rmssd_with_reason(peak_indices, fps):
+    """Compute RMSSD (ms) with artifact-fraction and resting plausibility checks.
+
+    Returns ``(rmssd_ms, reason)``. Rejected windows return ``(None, reason)``.
     """
     if len(peak_indices) < 4 or fps <= 0:
-        return None
+        return None, "insufficient_peaks"
 
     rrs_ms = np.diff(peak_indices) / fps * 1000.0
     valid_intervals = (rrs_ms >= 350.0) & (rrs_ms <= 1500.0)
+    rejected_fraction = float(np.sum(~valid_intervals)) / float(len(rrs_ms))
+    if rejected_fraction > MAX_REJECTED_RR_FRACTION:
+        return None, f"rejected_rr_fraction_exceeds_{MAX_REJECTED_RR_FRACTION:g}"
 
     # RMSSD compares adjacent normal-to-normal intervals. Do not close gaps
     # created by filtering an implausible interval: the two intervals on
@@ -154,10 +166,36 @@ def compute_rmssd(peak_indices, fps):
     adjacent_valid = valid_intervals[:-1] & valid_intervals[1:]
     successive_diffs = np.diff(rrs_ms)[adjacent_valid]
     if successive_diffs.size == 0:
-        return None
+        return None, "no_adjacent_valid_intervals"
 
-    rmssd = np.sqrt(np.mean(np.square(successive_diffs)))
-    return float(rmssd)
+    rmssd = float(np.sqrt(np.mean(np.square(successive_diffs))))
+    if rmssd > MAX_PLAUSIBLE_RESTING_RMSSD_MS:
+        return None, f"rmssd_exceeds_plausible_ceiling_{MAX_PLAUSIBLE_RESTING_RMSSD_MS:g}ms"
+    return rmssd, "ok"
+
+
+def compute_rmssd(peak_indices, fps):
+    """
+    Compute Root Mean Square of Successive Differences (RMSSD) of inter-beat intervals (IBI).
+    Formula: RMSSD = sqrt( mean( (RR_i+1 - RR_i)^2 ) )
+    """
+    value, _ = compute_rmssd_with_reason(peak_indices, fps)
+    return value
+
+
+def compute_sdnn_with_reason(peak_indices, fps):
+    """Compute SDNN (ms) with RR artifact-fraction gating."""
+    if len(peak_indices) < 3 or fps <= 0:
+        return None, "insufficient_peaks"
+    rrs_ms = np.diff(peak_indices) / fps * 1000.0
+    valid_mask = (rrs_ms >= 350.0) & (rrs_ms <= 1500.0)
+    rejected_fraction = float(np.sum(~valid_mask)) / float(len(rrs_ms))
+    if rejected_fraction > MAX_REJECTED_RR_FRACTION:
+        return None, f"rejected_rr_fraction_exceeds_{MAX_REJECTED_RR_FRACTION:g}"
+    valid_rrs = rrs_ms[valid_mask]
+    if len(valid_rrs) < 2:
+        return None, "insufficient_valid_intervals"
+    return float(np.std(valid_rrs, ddof=0)), "ok"
 
 
 def compute_sdnn(peak_indices, fps):
@@ -166,13 +204,8 @@ def compute_sdnn(peak_indices, fps):
     Uses population standard deviation (ddof=0) to match the existing
     WESAD feature-extraction script's convention.
     """
-    if len(peak_indices) < 3 or fps <= 0:
-        return None
-    rrs_ms = np.diff(peak_indices) / fps * 1000.0
-    valid_rrs = rrs_ms[(rrs_ms >= 350.0) & (rrs_ms <= 1500.0)]
-    if len(valid_rrs) < 2:
-        return None
-    return float(np.std(valid_rrs, ddof=0))
+    value, _ = compute_sdnn_with_reason(peak_indices, fps)
+    return value
 
 
 def map_hrv_to_arousal(rmssd, baseline_min_rmssd=10.0, baseline_max_rmssd=100.0):

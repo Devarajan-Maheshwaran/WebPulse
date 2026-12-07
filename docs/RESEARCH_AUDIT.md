@@ -322,3 +322,16 @@ establish which component caused the low yield.
   this change. The merged tree is byte-identical to the tested head tree.
   `tests.test_text_replay` is deliberately not in the focused job: it imports
   `live_emotion_agent` and therefore the live runtime dependencies.
+
+## RMSSD plausibility gate and HUD capture reconciliation
+
+The illustrative HUD captures under `docs/evidence/` display `RMSSD 165.7 ms`
+(at `76.8 BPM`) and `RMSSD 179.6 ms` (at `76.0 BPM`). At `76 BPM` (mean IBI
+`789 ms`), a `165.7 ms` RMSSD requires beat-to-beat swings of roughly `±165 ms`
+(approximately `85` to `69 BPM` every beat), which no resting adult produces and
+which reflects missed or spurious peak detections in `rppg/hrv.py`. Previously,
+`compute_rmssd` accepted any RR interval in `[350, 1500] ms` with no ceiling.
+`rppg/hrv.py` now enforces `MAX_PLAUSIBLE_RESTING_RMSSD_MS = 120.0` and
+`MAX_REJECTED_RR_FRACTION = 0.25` via `compute_rmssd_with_reason`, returning
+`None` and a rejection reason rather than an implausible number (verified in
+`tests/test_hrv_plausibility.py`).

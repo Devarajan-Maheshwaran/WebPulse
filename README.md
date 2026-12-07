@@ -18,7 +18,9 @@ behaviour under those conditions, not the physiology.
 **Status.** Exploratory. A 98-session pilot (2026-12-01) and a 72-response
 text-replay checkpoint (2026-12-06, labels confirmed 2026-12-07) are complete
 and documented. The developer-authored baseline remains competitive; nothing
-here establishes that the proposed configuration is superior.
+here establishes that the proposed configuration is superior. Follow-up schedules
+`checkpoint2_bc` (B vs C vs length-matched CL) and `checkpoint3_fault` (offline
+fault-injection guard boundary) are built and dry-run, **not yet run**.
 
 > **Research brief:** See [`docs/RESEARCH_BRIEF.md`](docs/RESEARCH_BRIEF.md) for
 > a concise research brief summarizing the transfer framing, pilot vs.
@@ -260,7 +262,12 @@ identity.
   is bounded to 50–120 BPM; the WESAD classifier was trained on chest
   ECG-derived HRV and is applied to camera PRV, a cross-modality transfer that
   has not been validated here. Camera PRV is not ECG-validated HRV.
-- **One seed recording.** ALL GOOD evidence in both experiments replays one
+- **Illustrative HUD captures.** The screenshots under `docs/evidence/` are
+  illustrative HUD output from local development runs, not validated
+  physiological measurements; their displayed RMSSD values (`165.7 ms`,
+  `179.6 ms`) reflect peak-detection artefacts rather than plausible resting
+  physiology (see Figure 3 and [`rppg/hrv.py`](rppg/hrv.py)).
+- **One seed recording.** All GOOD evidence in both experiments replays one
   selected camera recording captured on one laptop. It does not establish
   generalization across participants, skin tones, lighting or environments.
 - **Evaluator limits.** The deterministic checker matches phrases and numbers; it
@@ -315,8 +322,8 @@ logged per turn as `redundant_context_updates_suppressed`.
 <td><img src="docs/evidence/webpulse-normal-good-signal.png" alt="WebPulse HUD in the normal state: good signal, 3/3 ROI coverage, 76.0 BPM, NORMAL classification" /></td>
 </tr>
 <tr>
-<td align="center"><sub><b>Live query</b> · 76.8 BPM · RMSSD 165.7 ms · NORMAL · arousal 0.54</sub></td>
-<td align="center"><sub><b>Normal / GOOD signal</b> · 76.0 BPM · RMSSD 179.6 ms · NORMAL · arousal 0.41</sub></td>
+<td align="center"><sub><b>Live query</b> · 76.8 BPM · RMSSD 165.7 ms (not physiologically plausible; indicates peak-detection failure, now gated by <a href="rppg/hrv.py"><code>rppg/hrv.py</code></a> and <a href="tests/test_hrv_plausibility.py"><code>tests/test_hrv_plausibility.py</code></a>) · NORMAL · arousal 0.54</sub></td>
+<td align="center"><sub><b>Normal / GOOD signal</b> · 76.0 BPM · RMSSD 179.6 ms (not physiologically plausible; indicates peak-detection failure, now gated by <a href="rppg/hrv.py"><code>rppg/hrv.py</code></a> and <a href="tests/test_hrv_plausibility.py"><code>tests/test_hrv_plausibility.py</code></a>) · NORMAL · arousal 0.41</sub></td>
 </tr>
 </table>
 
@@ -331,6 +338,10 @@ accuracy.*
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
+
+`pip install -r requirements.txt` covers `websockets`, `python-dotenv`, and
+`sounddevice`. Audio-device tests require a local microphone/speaker; the rest
+of the suite runs headless.
 
 Environment (`.env`, never committed):
 
