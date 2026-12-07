@@ -621,6 +621,17 @@ class TestFixtureRepublisher(unittest.TestCase):
         self.assertTrue(all(observed))
         self.assertEqual(summary["fixture_republish_failures"], [])
 
+    def test_waiting_for_the_first_publish_times_out(self):
+        with mock.patch.object(
+                runner, "apply_condition_fixture",
+                side_effect=lambda *a, **k: time.sleep(0.3)):
+            with runner.FixtureRepublisher(
+                    "good", first_publish_timeout=0.01) as publisher:
+                ready = publisher.wait_for_first_publish()
+        self.assertFalse(ready)
+        self.assertIn("no first fixture publish", publisher.error)
+        self.assertFalse(publisher._thread.is_alive())
+
     def test_a_dry_run_never_starts_a_republisher(self):
         cells = build_design(repetitions=1, seed=1,
                              treatments=("C",), conditions=("good",))
@@ -629,6 +640,164 @@ class TestFixtureRepublisher(unittest.TestCase):
             runner.run_experiment(cells, output_dir=directory, seed=1,
                                   dry_run=True)
         publish.assert_not_called()
+
+
+class TestFixtureRepublishFailClosed(unittest.TestCase):
+    """A fixture that stops refreshing must not yield a valid observation.
+
+    A stale GOOD fixture is indistinguishable from an applied GOOD condition
+    in the response text, so the attempt has to be excluded rather than
+    counted as a treatment observation.
+    """
+
+    def _run(self, directory, publish, run_attempt_impl):
+        cells = build_design(repetitions=1, seed=1,
+                             treatments=("C",), conditions=("good",))
+        real_republisher = runner.FixtureRepublisher
+
+        def fast_republisher(condition, **kwargs):
+            kwargs["interval"] = 0.01
+            kwargs["first_publish_timeout"] = 2.0
+            return real_republisher(condition, **kwargs)
+
+        with mock.patch.object(runner, "apply_condition_fixture",
+                               side_effect=publish), \
+                mock.patch.object(runner, "FixtureRepublisher",
+                                  side_effect=fast_republisher), \
+                mock.patch.object(runner, "run_attempt",
+                                  side_effect=run_attempt_impl), \
+                mock.patch(
+                    "benchmark.sensor_state_replay.load_recorded_good_state",
+                    return_value=GOOD_SEED), \
+                mock.patch.dict("os.environ", {"GEMINI_API_KEY": "k"}):
+            summary = runner.run_experiment(
+                cells, output_dir=directory, seed=1,
+                good_session_file="s.json", good_record_index=2)
+        logged = [json.loads(line) for line in
+                  (Path(directory) / "attempts.jsonl").read_text(
+                      encoding="utf-8").splitlines() if line.strip()]
+        return cells, summary, logged
+
+    def test_a_failure_before_the_attempt_skips_the_child_process(self):
+        def publish(condition, **kwargs):
+            # The pre-attempt publish succeeds; the background republisher fails.
+            if threading.current_thread().name == "fixture_republisher":
+                raise ConnectionRefusedError("broker down")
+
+        attempt_calls = []
+
+        def run_attempt_impl(cell, **kwargs):
+            attempt_calls.append(cell["cell_id"])
+            return Attempt(cell_id=cell["cell_id"],
+                           treatment=cell["treatment"],
+                           condition=cell["condition"],
+                           request_id=cell["request_id"],
+                           repetition=cell["repetition"],
+                           order_index=cell["order_index"],
+                           request_text=cell["request_text"],
+                           status="completed")
+
+        with tempfile.TemporaryDirectory() as directory:
+            cells, summary, logged = self._run(directory, publish, run_attempt_impl)
+
+        self.assertEqual(attempt_calls, [])
+        self.assertEqual(len(logged), len(cells))
+        self.assertTrue(all(row["status"] == "excluded" for row in logged))
+        self.assertTrue(all(
+            row["exclusion_reason"] == "fixture_republish_failed"
+            for row in logged))
+        self.assertTrue(all(row["fixture_republish_error"] for row in logged))
+        self.assertEqual(summary["by_status"], {"excluded": len(cells)})
+        self.assertEqual(summary["attempted"], len(cells))
+        self.assertEqual(summary["scheduled"], len(cells))
+        self.assertEqual(len(summary["fixture_republish_failures"]), len(cells))
+
+    def test_a_failure_during_the_attempt_invalidates_a_completed_turn(self):
+        publishes = {"background": 0}
+
+        def publish(condition, **kwargs):
+            if threading.current_thread().name != "fixture_republisher":
+                return None
+            publishes["background"] += 1
+            if publishes["background"] > 1:
+                raise ConnectionRefusedError("broker down")
+
+        def run_attempt_impl(cell, **kwargs):
+            # Long enough for the next republish to fail while the turn runs.
+            time.sleep(0.08)
+            attempt = Attempt(cell_id=cell["cell_id"],
+                              treatment=cell["treatment"],
+                              condition=cell["condition"],
+                              request_id=cell["request_id"],
+                              repetition=cell["repetition"],
+                              order_index=cell["order_index"],
+                              request_text=cell["request_text"],
+                              status="completed")
+            attempt.exit_code = 0
+            return attempt
+
+        with tempfile.TemporaryDirectory() as directory:
+            cells, summary, logged = self._run(directory, publish, run_attempt_impl)
+
+        self.assertEqual(len(logged), len(cells))
+        self.assertTrue(all(row["status"] == "excluded" for row in logged))
+        self.assertTrue(all(
+            row["exclusion_reason"] == "fixture_republish_failed"
+            for row in logged))
+        self.assertTrue(all(
+            "broker down" in (row["fixture_republish_error"] or "")
+            for row in logged))
+        self.assertEqual(summary["by_status"], {"excluded": len(cells)})
+        self.assertEqual(sum(bucket["attempted"] for bucket in
+                             summary["by_treatment_condition"].values()),
+                         len(cells))
+
+    def test_an_excluded_attempt_is_not_a_treatment_observation(self):
+        from benchmark import analyse_run
+
+        def publish(condition, **kwargs):
+            if threading.current_thread().name == "fixture_republisher":
+                raise ConnectionRefusedError("broker down")
+
+        def run_attempt_impl(cell, **kwargs):
+            raise AssertionError("the child process must not start")
+
+        with tempfile.TemporaryDirectory() as directory:
+            cells, summary, logged = self._run(directory, publish, run_attempt_impl)
+            report = analyse_run.analyse(directory)
+
+        self.assertEqual(report["attempts"]["scheduled"], len(cells))
+        self.assertEqual(report["attempts"]["excluded_attempts"], len(cells))
+        self.assertEqual(report["attempts"].get("turn_logged", 0), 0)
+        self.assertEqual(sum(row["excluded_attempts"] for row in report["table"]),
+                         len(cells))
+        self.assertEqual(sum(row["turns_logged"] for row in report["table"]), 0)
+        self.assertEqual(sum(row["responses_evaluated"] for row in report["table"]), 0)
+        self.assertEqual(sum(row["attempted"] for row in report["table"]),
+                         len(cells))
+
+    def test_a_successful_republish_leaves_the_attempt_completed(self):
+        def publish(condition, **kwargs):
+            return None
+
+        def run_attempt_impl(cell, **kwargs):
+            return Attempt(cell_id=cell["cell_id"],
+                           treatment=cell["treatment"],
+                           condition=cell["condition"],
+                           request_id=cell["request_id"],
+                           repetition=cell["repetition"],
+                           order_index=cell["order_index"],
+                           request_text=cell["request_text"],
+                           status="completed")
+
+        with tempfile.TemporaryDirectory() as directory:
+            cells, summary, logged = self._run(directory, publish, run_attempt_impl)
+
+        self.assertTrue(all(row["status"] == "completed" for row in logged))
+        self.assertTrue(all(row["fixture_republish_error"] is None
+                            for row in logged))
+        self.assertEqual(summary["by_status"], {"completed": len(cells)})
+        self.assertEqual(summary["fixture_republish_failures"], [])
 
 
 if __name__ == "__main__":

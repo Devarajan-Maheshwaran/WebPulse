@@ -1,11 +1,13 @@
 """Tests for the privacy-safe reviewed-label export."""
 
+import contextlib
 import csv
 import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from benchmark import review_export as rx
 
@@ -115,6 +117,177 @@ class TestJoin(unittest.TestCase):
             [_attempt("C_good_r1_rep1")])
         self.assertEqual(accounting["duplicate_cell_ids"], ["C_good_r1_rep1"])
         self.assertFalse(accounting["one_to_one"])
+
+
+def _write_run(tmp, attempts, reviewed_rows):
+    """Write a minimal run directory and reviewed CSV under ``tmp``."""
+    run_dir = Path(tmp) / "run"
+    run_dir.mkdir()
+    (run_dir / "attempts.jsonl").write_text(
+        "\n".join(json.dumps(row) for row in attempts) + "\n",
+        encoding="utf-8",
+    )
+    review = Path(tmp) / "human_review.csv"
+    with review.open("w", encoding="utf-8", newline="") as handle:
+        fields = (["cell_id"] + list(rx.JUDGEMENT_FIELDS)
+                  + ["notes", "transcript"])
+        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(reviewed_rows)
+    return run_dir, review
+
+
+class TestExportAtomicity(unittest.TestCase):
+    """A rejected export must not leave a stale or partial table behind."""
+
+    def test_a_bad_join_writes_no_files_at_all(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, review = _write_run(
+                tmp,
+                [_attempt("C_good_r1_rep1")],
+                [_reviewed("C_good_r1_rep1"), _reviewed("D_weak_r9_rep9")],
+            )
+            out = Path(tmp) / "out"
+            with self.assertRaises(rx.JoinError):
+                rx.export(run_dir, review, out)
+            self.assertFalse((out / "checkpoint1_review_rows.csv").exists())
+            self.assertFalse((out / "checkpoint1_review_summary.csv").exists())
+
+    def test_a_bad_join_leaves_existing_outputs_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, review = _write_run(
+                tmp,
+                [_attempt("C_good_r1_rep1")],
+                [_reviewed("C_good_r1_rep1"), _reviewed("D_weak_r9_rep9")],
+            )
+            out = Path(tmp) / "out"
+            out.mkdir()
+            rows_path = out / "checkpoint1_review_rows.csv"
+            summary_path = out / "checkpoint1_review_summary.csv"
+            rows_path.write_text("previous rows\n", encoding="utf-8")
+            summary_path.write_text("previous summary\n", encoding="utf-8")
+
+            with self.assertRaises(rx.JoinError):
+                rx.export(run_dir, review, out)
+
+            self.assertEqual(rows_path.read_text(encoding="utf-8"),
+                             "previous rows\n")
+            self.assertEqual(summary_path.read_text(encoding="utf-8"),
+                             "previous summary\n")
+            self.assertEqual(sorted(p.name for p in out.iterdir()),
+                             sorted([rows_path.name, summary_path.name]))
+
+    def test_a_duplicate_review_row_is_rejected_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, review = _write_run(
+                tmp,
+                [_attempt("C_good_r1_rep1")],
+                [_reviewed("C_good_r1_rep1"), _reviewed("C_good_r1_rep1")],
+            )
+            out = Path(tmp) / "out"
+            with self.assertRaises(rx.JoinError) as caught:
+                rx.export(run_dir, review, out)
+            self.assertEqual(
+                caught.exception.accounting["duplicate_cell_ids"],
+                ["C_good_r1_rep1"],
+            )
+            self.assertFalse(out.exists())
+
+    def test_a_failure_mid_commit_restores_the_previous_tables(self):
+        """Both tables are staged before either is moved into place."""
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, review = _write_run(
+                tmp,
+                [_attempt("C_good_r1_rep1")],
+                [_reviewed("C_good_r1_rep1")],
+            )
+            out = Path(tmp) / "out"
+            out.mkdir()
+            rows_path = out / "checkpoint1_review_rows.csv"
+            summary_path = out / "checkpoint1_review_summary.csv"
+            rows_path.write_text("previous rows\n", encoding="utf-8")
+            summary_path.write_text("previous summary\n", encoding="utf-8")
+
+            real_replace = rx.os.replace
+
+            def failing_replace(src, dst, *args, **kwargs):
+                if Path(dst).name == "checkpoint1_review_summary.csv":
+                    raise OSError("simulated write failure")
+                return real_replace(src, dst, *args, **kwargs)
+
+            with mock.patch.object(rx.os, "replace", side_effect=failing_replace):
+                with self.assertRaises(OSError):
+                    rx.export(run_dir, review, out)
+
+            # The first replacement is rolled back and no temp/backup survives.
+            self.assertEqual(rows_path.read_text(encoding="utf-8"),
+                             "previous rows\n")
+            self.assertEqual(summary_path.read_text(encoding="utf-8"),
+                             "previous summary\n")
+            self.assertEqual(sorted(p.name for p in out.iterdir()),
+                             sorted([rows_path.name, summary_path.name]))
+
+    def test_a_failure_mid_commit_removes_a_newly_created_table(self):
+        """A destination that did not exist is removed, not left half-written."""
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, review = _write_run(
+                tmp,
+                [_attempt("C_good_r1_rep1")],
+                [_reviewed("C_good_r1_rep1")],
+            )
+            out = Path(tmp) / "out"
+            real_replace = rx.os.replace
+
+            def failing_replace(src, dst, *args, **kwargs):
+                if Path(dst).name == "checkpoint1_review_summary.csv":
+                    raise OSError("simulated write failure")
+                return real_replace(src, dst, *args, **kwargs)
+
+            # Neither destination exists beforehand.
+            with mock.patch.object(rx.os, "replace", side_effect=failing_replace):
+                with self.assertRaises(OSError):
+                    rx.export(run_dir, review, out)
+
+            # The first table was created and must be rolled back by removal;
+            # no table, temporary file or backup may survive.
+            self.assertEqual([p.name for p in out.iterdir()], [])
+
+    def test_the_cli_exits_nonzero_and_writes_nothing_on_a_bad_join(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, review = _write_run(
+                tmp,
+                [_attempt("C_good_r1_rep1")],
+                [_reviewed("D_weak_r9_rep9")],
+            )
+            out = Path(tmp) / "out"
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                status = rx.main([
+                    "--run-dir", str(run_dir), "--review", str(review),
+                    "--out-dir", str(out),
+                ])
+            self.assertEqual(status, 1)
+            self.assertIn("no files were written", buffer.getvalue())
+            self.assertFalse(out.exists())
+
+    def test_a_valid_join_still_writes_both_tables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, review = _write_run(
+                tmp,
+                [_attempt("C_good_r1_rep1")],
+                [_reviewed("C_good_r1_rep1")],
+            )
+            out = Path(tmp) / "out"
+            rows_path, summary_path, accounting = rx.export(
+                run_dir, review, out)
+            self.assertTrue(accounting["one_to_one"])
+            self.assertTrue(rows_path.is_file())
+            self.assertTrue(summary_path.is_file())
+            self.assertEqual(
+                sorted(p.name for p in out.iterdir()),
+                ["checkpoint1_review_rows.csv",
+                 "checkpoint1_review_summary.csv"],
+            )
 
 
 class TestSummary(unittest.TestCase):

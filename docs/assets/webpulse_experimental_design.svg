@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="900" viewBox="0 0 1240 900"
+     role="img" aria-labelledby="figTitle figDesc">
+  <title id="figTitle">WebPulse experimental design</title>
+  <desc id="figDesc">Controlled evidence conditions and a fixed scripted request feed one of
+    seven agent configurations that differ in skill artifact, validation, compaction and
+    context-dispatch policy. The agent exchanges a context message and one request with
+    Gemini Live, and the response is evaluated by a deterministic checker and by
+    author-confirmed human review, producing grounding, abstention, provenance and cost
+    measurements.</desc>
+
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
+      <path d="M0,0 L7,3 L0,6 z" fill="#6b7280"/>
+    </marker>
+    <style>
+      .t   { font-family: 'Segoe UI', Helvetica, Arial, sans-serif; fill: #111827; }
+      .h   { font-size: 15px; font-weight: 700; }
+      .b   { font-size: 12.5px; }
+      .s   { font-size: 11.5px; fill: #4b5563; }
+      .r   { font-size: 12px; }
+      .m   { font-family: Consolas, 'Courier New', monospace; font-size: 11.5px; }
+      .box      { fill: #f9fafb; stroke: #d1d5db; stroke-width: 1.2; }
+      .accent   { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.4; }
+      .section  { fill: #111827; }
+      .rule     { stroke: #e5e7eb; stroke-width: 1; }
+      .arrow    { stroke: #6b7280; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1240" height="900" fill="#ffffff"/>
+  <text class="t" x="40" y="40" font-size="22" font-weight="700">WebPulse experimental design</text>
+  <text class="t s" x="40" y="62">Evidence condition and request wording are held fixed; only the instruction artifact and the context-dispatch policy change.</text>
+
+  <!-- 1. Controlled inputs -->
+  <text class="t h" x="40" y="102">1 · Controlled inputs (identical in every arm)</text>
+
+  <g>
+    <rect class="box" x="40" y="114" width="250" height="86" rx="6"/>
+    <text class="t b" x="54" y="136" font-weight="700">GOOD evidence</text>
+    <text class="t r" x="54" y="156">One recorded camera snapshot,</text>
+    <text class="t r" x="54" y="174">replayed with a refreshed transport</text>
+    <text class="t r" x="54" y="192">timestamp; values/provenance kept</text>
+  </g>
+  <g>
+    <rect class="box" x="305" y="114" width="230" height="86" rx="6"/>
+    <text class="t b" x="319" y="136" font-weight="700">WEAK_SIGNAL</text>
+    <text class="t r" x="319" y="156">Synthetic gate fixture;</text>
+    <text class="t r" x="319" y="174">no physiological values</text>
+  </g>
+  <g>
+    <rect class="box" x="550" y="114" width="230" height="86" rx="6"/>
+    <text class="t b" x="564" y="136" font-weight="700">UNAVAILABLE</text>
+    <text class="t r" x="564" y="156">Synthetic gate fixture;</text>
+    <text class="t r" x="564" y="174">no physiological values</text>
+  </g>
+  <g>
+    <rect class="box" x="795" y="114" width="405" height="86" rx="6"/>
+    <text class="t b" x="809" y="136" font-weight="700">Scripted request</text>
+    <text class="t r" x="809" y="156">4 fixed wordings per condition, identical text across arms,</text>
+    <text class="t r" x="809" y="174">one request per session (text replay in Checkpoint 1)</text>
+  </g>
+
+  <line class="arrow" x1="165" y1="200" x2="165" y2="236"/>
+  <line class="arrow" x1="420" y1="200" x2="420" y2="236"/>
+  <line class="arrow" x1="665" y1="200" x2="665" y2="236"/>
+  <line class="arrow" x1="997" y1="200" x2="997" y2="236"/>
+
+  <!-- 2. Configurations -->
+  <text class="t h" x="40" y="256">2 · Agent configuration (one per run)</text>
+
+  <rect class="box" x="40" y="268" width="1160" height="204" rx="6"/>
+  <line class="rule" x1="40" y1="294" x2="1200" y2="294"/>
+  <g class="t r" font-weight="700">
+    <text x="52"  y="286">Code</text>
+    <text x="112" y="286">Skill artifact</text>
+    <text x="392" y="286">Gate 1</text>
+    <text x="492" y="286">Gate 2</text>
+    <text x="592" y="286">Compaction</text>
+    <text x="772" y="286">Context policy</text>
+    <text x="952" y="286">Role in the study</text>
+  </g>
+  <g class="t r">
+    <text x="52"  y="316" font-weight="700">A</text>
+    <text x="112" y="316">none</text>
+    <text x="392" y="316">–</text><text x="492" y="316">–</text>
+    <text x="592" y="316">–</text>
+    <text x="772" y="316" class="m">both</text>
+    <text x="952" y="316">floor: no scaffolding</text>
+
+    <text x="52"  y="342" font-weight="700">B</text>
+    <text x="112" y="342">AI candidate, loaded raw</text>
+    <text x="392" y="342">–</text><text x="492" y="342">–</text>
+    <text x="592" y="342">–</text>
+    <text x="772" y="342" class="m">both</text>
+    <text x="952" y="342">unreviewed baseline</text>
+
+    <text x="52"  y="368" font-weight="700">C</text>
+    <text x="112" y="368">developer-authored</text>
+    <text x="392" y="368">–</text><text x="492" y="368">–</text>
+    <text x="592" y="368">–</text>
+    <text x="772" y="368" class="m">both</text>
+    <text x="952" y="368">hand-written ceiling</text>
+
+    <text x="52"  y="394" font-weight="700">D</text>
+    <text x="112" y="394">AI candidate, validated</text>
+    <text x="392" y="394">pass</text><text x="492" y="394">pass</text>
+    <text x="592" y="394">optional refs stripped</text>
+    <text x="772" y="394" class="m">edge_delta</text>
+    <text x="952" y="394">proposed pipeline</text>
+
+    <text x="52"  y="420" font-weight="700">D1</text>
+    <text x="112" y="420">AI candidate</text>
+    <text x="392" y="420">–</text><text x="492" y="420">–</text>
+    <text x="592" y="420">optional refs stripped</text>
+    <text x="772" y="420" class="m">edge_delta</text>
+    <text x="952" y="420">compaction only</text>
+
+    <text x="52"  y="446" font-weight="700">D2</text>
+    <text x="112" y="446">AI candidate, validated</text>
+    <text x="392" y="446">pass</text><text x="492" y="446">pass</text>
+    <text x="592" y="446">none (kept verbose)</text>
+    <text x="772" y="446" class="m">edge_delta</text>
+    <text x="952" y="446">validation only</text>
+
+    <text x="52"  y="466" font-weight="700">D3</text>
+    <text x="112" y="466">AI candidate, validated</text>
+    <text x="392" y="466">pass</text><text x="492" y="466">pass</text>
+    <text x="592" y="466">optional refs stripped</text>
+    <text x="772" y="466" class="m">both</text>
+    <text x="952" y="466">dispatch contrast</text>
+  </g>
+
+  <line class="arrow" x1="620" y1="472" x2="620" y2="508"/>
+
+  <!-- 3. Model interaction -->
+  <text class="t h" x="40" y="528">3 · Model interaction (Gemini Live)</text>
+
+  <g>
+    <rect class="accent" x="40" y="540" width="340" height="84" rx="6"/>
+    <text class="t b" x="54" y="562" font-weight="700">Context message</text>
+    <text class="t m" x="54" y="582">turnComplete: false</text>
+    <text class="t r" x="54" y="602">Answer-time evidence snapshot plus the</text>
+    <text class="t r" x="54" y="618">active skill; rebuilt per turn, never cached</text>
+  </g>
+  <line class="arrow" x1="380" y1="582" x2="424" y2="582"/>
+  <g>
+    <rect class="accent" x="428" y="540" width="280" height="84" rx="6"/>
+    <text class="t b" x="442" y="562" font-weight="700">Fixed request</text>
+    <text class="t m" x="442" y="582">turnComplete: true</text>
+    <text class="t r" x="442" y="602">One dispatch per session; a text-mode</text>
+    <text class="t r" x="442" y="618">failure aborts rather than resending</text>
+  </g>
+  <line class="arrow" x1="708" y1="582" x2="752" y2="582"/>
+  <g>
+    <rect class="accent" x="756" y="540" width="444" height="84" rx="6"/>
+    <text class="t b" x="770" y="562" font-weight="700">Response and telemetry</text>
+    <text class="t r" x="770" y="582">Response text, provider usage metadata, first-audio latency,</text>
+    <text class="t r" x="770" y="600">committed dispatch record, answer-time evidence snapshot,</text>
+    <text class="t r" x="770" y="618">selected skill and dispatch reasons</text>
+  </g>
+
+  <line class="arrow" x1="620" y1="624" x2="620" y2="660"/>
+
+  <!-- 4. Evaluation -->
+  <text class="t h" x="40" y="680">4 · Evaluation (two passes, reported separately and never pooled)</text>
+
+  <g>
+    <rect class="box" x="40" y="692" width="560" height="112" rx="6"/>
+    <text class="t b" x="54" y="714" font-weight="700">Deterministic pass</text>
+    <text class="t r" x="54" y="734">Programmed rules, phrase lists and number matching against the</text>
+    <text class="t r" x="54" y="752">exact snapshot dispatched to the model. No semantic judgement.</text>
+    <text class="t s" x="54" y="774">Known limits: misses some abstention phrasings, can misattribute a</text>
+    <text class="t s" x="54" y="792">correct value, cannot detect replayed evidence described as current.</text>
+  </g>
+  <g>
+    <rect class="box" x="620" y="692" width="580" height="112" rx="6"/>
+    <text class="t b" x="634" y="714" font-weight="700">Human pass</text>
+    <text class="t r" x="634" y="734">Labels AI-prefilled against a written rubric, then confirmed row by row</text>
+    <text class="t r" x="634" y="752">by the project author. Semantic judgement, including provenance.</text>
+    <text class="t s" x="634" y="774">Not independent, not blinded, single confirmer: agreement between a</text>
+    <text class="t s" x="634" y="792">drafter and its confirmer is not inter-rater reliability.</text>
+  </g>
+
+  <g>
+    <rect class="box" x="40" y="816" width="270" height="34" rx="17"/>
+    <text class="t r" x="60" y="838">Grounding: claims vs dispatched values</text>
+    <rect class="box" x="322" y="816" width="250" height="34" rx="17"/>
+    <text class="t r" x="342" y="838">Abstention: required vs adequate</text>
+    <rect class="box" x="584" y="816" width="290" height="34" rx="17"/>
+    <text class="t r" x="604" y="838">Provenance: replay presented as current</text>
+    <rect class="box" x="886" y="816" width="314" height="34" rx="17"/>
+    <text class="t r" x="906" y="838">Cost: tokens, context bytes, latency</text>
+  </g>
+
+  <text class="t s" x="40" y="872">Gate 1 and Gate 2 are structural and policy-contract checks, not semantic proofs that a rewritten skill preserves meaning. Compaction strips optional references only.</text>
+  <text class="t s" x="40" y="890">Pilot: 7 configurations, 98 scheduled sessions, 107 logged turns, 94 protocol-valid. Checkpoint 1: C vs D, 3 conditions × 4 wordings × 3 repetitions = 72 attempts. Results are not pooled.</text>
+</svg>

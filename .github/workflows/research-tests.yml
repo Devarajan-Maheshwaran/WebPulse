@@ -1,13 +1,13 @@
 # Focused CI gate covers compile, routing helpers, rPPG integrity and experiment metadata.
+# It runs on pull requests targeting main and on pushes to main, so the merge
+# commit is covered as well as the branch head.
 name: WebPulse research branch tests
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - research/webpulse-honest-skill-gate
-      - fix/gemini-live-echo-guard
-      - feat/webpulse-stress-and-intent
+      - main
   pull_request:
     branches:
       - main
@@ -22,17 +22,18 @@ jobs:
           python-version: "3.11"
           cache: "pip"
       - name: Install focused test dependencies
-        run: python -m pip install --upgrade pip 'numpy>=1.24,<2.0' scipy 'scikit-learn==1.7.2' opencv-python-headless
+        run: python -m pip install --upgrade pip 'numpy>=1.24,<2.0' scipy 'scikit-learn==1.7.2' opencv-python-headless websockets python-dotenv
       - name: Compile changed runtime modules
         run: |
           python -m py_compile \
             agent/audio_gate.py agent/evidence_context.py agent/skills.py agent/telemetry.py \
-            agent/transcripts.py \
+            agent/transcripts.py agent/replay_input.py \
             rppg/evidence_gate.py rppg/enhancement.py rppg/deep_engine.py \
             rppg/rppg_server.py rppg/hud.py \
             logging_/session_logger.py live_emotion_agent.py \
             fusion/train_wesad_classifier.py benchmark/analyze_ablation.py \
-            benchmark/sensor_state_replay.py
+            benchmark/sensor_state_replay.py benchmark/analyse_run.py \
+            benchmark/experiment_runner.py benchmark/review_export.py
       - name: Run focused research tests
         run: |
           python -m unittest -v \
@@ -45,8 +46,14 @@ jobs:
             tests.test_evidence_context \
             tests.test_agent_telemetry \
             tests.test_skills \
+            tests.test_skill_contract \
             tests.test_signal_quality_gate \
             tests.test_hrv_feature_integrity \
+            tests.test_text_replay \
             tests.test_fusion \
             tests.test_fusion_unavailable \
-            tests.test_session_metadata
+            tests.test_session_metadata \
+            tests.test_response_eval \
+            tests.test_analyse_run \
+            tests.test_experiment_runner \
+            tests.test_review_export
