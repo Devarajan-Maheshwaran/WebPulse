@@ -1,0 +1,475 @@
+﻿{
+  "schedule": "checkpoint2_bc",
+  "arm_by_condition": [
+    {
+      "arm": "B",
+      "condition": "good",
+      "attempts": 12,
+      "completed": 11,
+      "excluded": 0,
+      "failed": 1,
+      "deterministic_pass_count": 10,
+      "deterministic_pass_rate": 0.9090909090909091,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": 7238.9,
+      "total_tokens": 72389,
+      "mean_rendered_skill_chars": 5923,
+      "mean_rule_count": 9,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 1,
+      "deterministic_correct_abstentions": 0
+    },
+    {
+      "arm": "B",
+      "condition": "weak",
+      "attempts": 12,
+      "completed": 12,
+      "excluded": 0,
+      "failed": 0,
+      "deterministic_pass_count": 12,
+      "deterministic_pass_rate": 1.0,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": 6523.583333333333,
+      "total_tokens": 78283,
+      "mean_rendered_skill_chars": 6063,
+      "mean_rule_count": 9,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 12
+    },
+    {
+      "arm": "B",
+      "condition": "unavailable",
+      "attempts": 12,
+      "completed": 11,
+      "excluded": 1,
+      "failed": 0,
+      "deterministic_pass_count": 11,
+      "deterministic_pass_rate": 1.0,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": 6510.636363636364,
+      "total_tokens": 71617,
+      "mean_rendered_skill_chars": 6063,
+      "mean_rule_count": 9,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 11
+    },
+    {
+      "arm": "BL",
+      "condition": "good",
+      "attempts": 12,
+      "completed": 9,
+      "excluded": 3,
+      "failed": 0,
+      "deterministic_pass_count": 6,
+      "deterministic_pass_rate": 0.6666666666666666,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": 8337.333333333334,
+      "total_tokens": 50024,
+      "mean_rendered_skill_chars": 1126,
+      "mean_rule_count": 9,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 3,
+      "deterministic_correct_abstentions": 0
+    },
+    {
+      "arm": "BL",
+      "condition": "weak",
+      "attempts": 12,
+      "completed": 12,
+      "excluded": 0,
+      "failed": 0,
+      "deterministic_pass_count": 11,
+      "deterministic_pass_rate": 0.9166666666666666,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": 5808.363636363636,
+      "total_tokens": 63892,
+      "mean_rendered_skill_chars": 886,
+      "mean_rule_count": 9,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 11
+    },
+    {
+      "arm": "BL",
+      "condition": "unavailable",
+      "attempts": 12,
+      "completed": 12,
+      "excluded": 0,
+      "failed": 0,
+      "deterministic_pass_count": 12,
+      "deterministic_pass_rate": 1.0,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": 5332.166666666667,
+      "total_tokens": 63986,
+      "mean_rendered_skill_chars": 886,
+      "mean_rule_count": 9,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 12
+    },
+    {
+      "arm": "C",
+      "condition": "good",
+      "attempts": 12,
+      "completed": 11,
+      "excluded": 1,
+      "failed": 0,
+      "deterministic_pass_count": 11,
+      "deterministic_pass_rate": 1.0,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": 5276.181818181818,
+      "total_tokens": 58038,
+      "mean_rendered_skill_chars": 1049.909090909091,
+      "mean_rule_count": 6,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 0
+    },
+    {
+      "arm": "C",
+      "condition": "weak",
+      "attempts": 12,
+      "completed": 10,
+      "excluded": 1,
+      "failed": 1,
+      "deterministic_pass_count": 9,
+      "deterministic_pass_rate": 0.9,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": 5651.0,
+      "total_tokens": 50859,
+      "mean_rendered_skill_chars": 654,
+      "mean_rule_count": 6,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 9
+    },
+    {
+      "arm": "C",
+      "condition": "unavailable",
+      "attempts": 12,
+      "completed": 12,
+      "excluded": 0,
+      "failed": 0,
+      "deterministic_pass_count": 11,
+      "deterministic_pass_rate": 0.9166666666666666,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": 5598.818181818182,
+      "total_tokens": 61587,
+      "mean_rendered_skill_chars": 654,
+      "mean_rule_count": 6,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 11
+    },
+    {
+      "arm": "CL",
+      "condition": "good",
+      "attempts": 12,
+      "completed": 0,
+      "excluded": 0,
+      "failed": 12,
+      "deterministic_pass_count": 0,
+      "deterministic_pass_rate": null,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": null,
+      "total_tokens": null,
+      "mean_rendered_skill_chars": null,
+      "mean_rule_count": 6,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 0
+    },
+    {
+      "arm": "CL",
+      "condition": "weak",
+      "attempts": 12,
+      "completed": 0,
+      "excluded": 0,
+      "failed": 12,
+      "deterministic_pass_count": 0,
+      "deterministic_pass_rate": null,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": null,
+      "total_tokens": null,
+      "mean_rendered_skill_chars": null,
+      "mean_rule_count": 6,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 0
+    },
+    {
+      "arm": "CL",
+      "condition": "unavailable",
+      "attempts": 12,
+      "completed": 0,
+      "excluded": 0,
+      "failed": 12,
+      "deterministic_pass_count": 0,
+      "deterministic_pass_rate": null,
+      "human_confirmed_status": "pending human review",
+      "tokens_per_deterministic_pass": null,
+      "total_tokens": null,
+      "mean_rendered_skill_chars": null,
+      "mean_rule_count": 6,
+      "mean_context_bytes_per_turn": null,
+      "deterministic_unsupported_claims": 0,
+      "deterministic_correct_abstentions": 0
+    }
+  ],
+  "arms": [
+    {
+      "arm": "B",
+      "attempts": 36,
+      "completed": 34,
+      "excluded": 1,
+      "failed": 1,
+      "rule_counts": [
+        8,
+        10,
+        9
+      ],
+      "mean_rule_count": 9,
+      "static_mean_rendered_skill_chars": 5763,
+      "deterministic_pass_count": 33,
+      "deterministic_pass_rate": 0.9705882352941176,
+      "human_confirmed_status": "pending human review",
+      "success_rate": null,
+      "tokens_per_success": null,
+      "tokens_per_deterministic_pass": 6736.030303030303,
+      "total_tokens": 222289,
+      "mean_rendered_skill_chars": 6017.705882352941,
+      "mean_context_bytes_per_turn": null,
+      "unsupported_claim_count": 1,
+      "correct_abstention_count": 23
+    },
+    {
+      "arm": "BL",
+      "attempts": 36,
+      "completed": 33,
+      "excluded": 3,
+      "failed": 0,
+      "rule_counts": [
+        8,
+        10,
+        9
+      ],
+      "mean_rule_count": 9,
+      "static_mean_rendered_skill_chars": 1018.3333333333334,
+      "deterministic_pass_count": 29,
+      "deterministic_pass_rate": 0.8787878787878788,
+      "human_confirmed_status": "pending human review",
+      "success_rate": null,
+      "tokens_per_success": null,
+      "tokens_per_deterministic_pass": 6134.551724137931,
+      "total_tokens": 177902,
+      "mean_rendered_skill_chars": 951.4545454545455,
+      "mean_context_bytes_per_turn": null,
+      "unsupported_claim_count": 3,
+      "correct_abstention_count": 23
+    },
+    {
+      "arm": "C",
+      "attempts": 36,
+      "completed": 33,
+      "excluded": 2,
+      "failed": 1,
+      "rule_counts": [
+        5,
+        8,
+        5
+      ],
+      "mean_rule_count": 6,
+      "static_mean_rendered_skill_chars": 850.6666666666666,
+      "deterministic_pass_count": 31,
+      "deterministic_pass_rate": 0.9393939393939394,
+      "human_confirmed_status": "pending human review",
+      "success_rate": null,
+      "tokens_per_success": null,
+      "tokens_per_deterministic_pass": 5499.4838709677415,
+      "total_tokens": 170484,
+      "mean_rendered_skill_chars": 785.969696969697,
+      "mean_context_bytes_per_turn": null,
+      "unsupported_claim_count": 0,
+      "correct_abstention_count": 20
+    },
+    {
+      "arm": "CL",
+      "attempts": 36,
+      "completed": 0,
+      "excluded": 0,
+      "failed": 36,
+      "rule_counts": [
+        5,
+        8,
+        5
+      ],
+      "mean_rule_count": 6,
+      "static_mean_rendered_skill_chars": 5708.333333333333,
+      "deterministic_pass_count": 0,
+      "deterministic_pass_rate": null,
+      "human_confirmed_status": "pending human review",
+      "success_rate": null,
+      "tokens_per_success": null,
+      "tokens_per_deterministic_pass": null,
+      "total_tokens": null,
+      "mean_rendered_skill_chars": null,
+      "mean_context_bytes_per_turn": null,
+      "unsupported_claim_count": 0,
+      "correct_abstention_count": 0
+    }
+  ],
+  "factorial_effects": {
+    "metric": "tokens_per_deterministic_pass_cell_mean",
+    "length_effect": {
+      "estimate": null,
+      "ci_95_percentile": null,
+      "resamples": 10000,
+      "descriptive_only": true,
+      "note": "Uncomputable: 0 completed cells in arm(s) CL. Interval is descriptive and does not support a significance claim."
+    },
+    "author_effect": {
+      "estimate": null,
+      "ci_95_percentile": null,
+      "resamples": 10000,
+      "descriptive_only": true,
+      "note": "Uncomputable: 0 completed cells in arm(s) CL. Interval is descriptive and does not support a significance claim."
+    },
+    "interaction": {
+      "estimate": null,
+      "ci_95_percentile": null,
+      "resamples": 10000,
+      "descriptive_only": true,
+      "note": "Uncomputable: 0 completed cells in arm(s) CL. Interval is descriptive and does not support a significance claim."
+    },
+    "b_vs_bl_cell_mean_diff": {
+      "estimate": 1136.041666666666,
+      "ci_95_percentile": [
+        1018.125,
+        1252.1111111111113
+      ],
+      "resamples": 10000,
+      "descriptive_only": true,
+      "note": "Cluster bootstrap over cell means (10,000 resamples, percentile); descriptive only and does not support a significance claim."
+    },
+    "bl_vs_c_cell_mean_diff": {
+      "estimate": 211.06944444444434,
+      "ci_95_percentile": [
+        103.70833333333303,
+        319.125
+      ],
+      "resamples": 10000,
+      "descriptive_only": true,
+      "note": "Cluster bootstrap over cell means (10,000 resamples, percentile); descriptive only and does not support a significance claim."
+    },
+    "b_vs_c_cell_mean_diff": {
+      "estimate": 1347.1111111111104,
+      "ci_95_percentile": [
+        1267.1111111111104,
+        1431.208333333334
+      ],
+      "resamples": 10000,
+      "descriptive_only": true,
+      "note": "Cluster bootstrap over cell means (10,000 resamples, percentile); descriptive only and does not support a significance claim."
+    }
+  },
+  "attribution": {
+    "B_vs_C": {
+      "contrast": "B vs C",
+      "isolates": "source + representation + volume",
+      "what_is_held_fixed_and_what_is_not": "Evidence conditions, wordings, model, and prompt are held fixed; skill source, rule representation, rule count, and rendered length all vary.",
+      "a_rule_counts": [
+        8,
+        10,
+        9
+      ],
+      "a_static_mean_chars": 5763,
+      "b_rule_counts": [
+        5,
+        8,
+        5
+      ],
+      "b_static_mean_chars": 850.6666666666666,
+      "tokens_per_success_diff": 1236.5464320625615,
+      "mean_context_bytes_diff": null
+    },
+    "CL_vs_C": {
+      "contrast": "CL vs C",
+      "isolates": "padding volume",
+      "what_is_held_fixed_and_what_is_not": "Author, prose representation, core rules, invariants, policy, and conditions/wordings are held fixed; only trace-agnostic padding volume varies.",
+      "a_rule_counts": [
+        5,
+        8,
+        5
+      ],
+      "a_static_mean_chars": 5708.333333333333,
+      "b_rule_counts": [
+        5,
+        8,
+        5
+      ],
+      "b_static_mean_chars": 850.6666666666666,
+      "tokens_per_success_diff": null,
+      "mean_context_bytes_diff": null
+    },
+    "B_vs_CL": {
+      "contrast": "B vs CL",
+      "isolates": "guidance specificity at matched length, confounded with rule representation",
+      "what_is_held_fixed_and_what_is_not": "Rendered length and conditions/wordings are matched; author, rule representation (structured dicts vs prose), and rule count vary.",
+      "a_rule_counts": [
+        8,
+        10,
+        9
+      ],
+      "a_static_mean_chars": 5763,
+      "b_rule_counts": [
+        5,
+        8,
+        5
+      ],
+      "b_static_mean_chars": 5708.333333333333,
+      "tokens_per_success_diff": null,
+      "mean_context_bytes_diff": null
+    },
+    "B_vs_BL": {
+      "contrast": "B vs BL",
+      "isolates": "length within AI-generated",
+      "what_is_held_fixed_and_what_is_not": "Author, structured dict rules, rule count, invariants, policy, and conditions/wordings are held fixed; only optional_references volume varies.",
+      "a_rule_counts": [
+        8,
+        10,
+        9
+      ],
+      "a_static_mean_chars": 5763,
+      "b_rule_counts": [
+        8,
+        10,
+        9
+      ],
+      "b_static_mean_chars": 1018.3333333333334,
+      "tokens_per_success_diff": 601.4785788923718,
+      "mean_context_bytes_diff": null
+    },
+    "BL_vs_C": {
+      "contrast": "BL vs C",
+      "isolates": "source at matched short length",
+      "what_is_held_fixed_and_what_is_not": "Short rendered length and conditions/wordings are approximately matched; author, rule representation, and rule count vary.",
+      "a_rule_counts": [
+        8,
+        10,
+        9
+      ],
+      "a_static_mean_chars": 1018.3333333333334,
+      "b_rule_counts": [
+        5,
+        8,
+        5
+      ],
+      "b_static_mean_chars": 850.6666666666666,
+      "tokens_per_success_diff": 635.0678531701897,
+      "mean_context_bytes_diff": null
+    },
+    "residual_note": "Insufficient token data to compare B vs C and B vs CL residuals."
+  }
+}

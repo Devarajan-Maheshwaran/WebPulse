@@ -483,6 +483,59 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
     }
 
     from agent.skills import get_active_skill, render_skill
+    from benchmark.response_eval import evaluate_response
+    import random
+
+    raw_by_cell = {}
+    sessions_dir = run_path / "sessions"
+    if sessions_dir.is_dir():
+        for sp in sorted(sessions_dir.glob("*.json")):
+            try:
+                sdata = json.loads(sp.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            for rec in sdata.get("records", []):
+                meta = rec.get("interaction_metadata") or {}
+                cid = meta.get("replay_request_id")
+                if cid:
+                    raw_by_cell[cid] = rec
+
+    def _row_tokens(row):
+        val = row.get("total_tokens_delta")
+        return val if val is not None else row.get("total_tokens")
+
+    def _det_eval(att, rec):
+        if rec is None:
+            return None
+        cond = att.get("condition")
+        meta = rec.get("interaction_metadata") or {}
+        snap = {
+            "signal_quality": meta.get("signal_quality") or (
+                "GOOD" if cond == "good" else ("WEAK_SIGNAL" if cond == "weak" else "UNAVAILABLE")
+            ),
+            "heart_rate_bpm": rec.get("heart_rate_bpm"),
+            "rmssd_ms": rec.get("rmssd_ms"),
+            "arousal_score": rec.get("arousal_score"),
+            "valence_score": rec.get("valence_score"),
+            "evidence_source": meta.get("evidence_source"),
+        }
+        return evaluate_response(
+            rec.get("llm_response") or "",
+            snap,
+            case_id=att["cell_id"],
+            evaluator_version="v2",
+        )
+
+    def _is_det_pass(ev):
+        if ev is None:
+            return False
+        return (
+            (not ev.empty_response)
+            and int(ev.unsupported_claims) == 0
+            and (not ev.abstention_required or ev.abstention_ok)
+            and (not ev.diagnosis_claim)
+            and (not ev.mood_assertion)
+        )
 
     arm_modes = {
         "B": "raw_candidate",
@@ -497,51 +550,106 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
     )
 
     arms = ("B", "BL", "C", "CL")
+    conditions = ("good", "weak", "unavailable")
     table = []
     by_arm = {}
+    arm_by_condition = []
+    arm_cell_tokens = {}
+
     for arm in arms:
         arm_attempts = [a for a in attempts if a.get("treatment") == arm]
         completed = [a for a in arm_attempts if a.get("status") == "completed"]
         excluded = [a for a in arm_attempts if a.get("status") == "excluded"]
+        failed = [a for a in arm_attempts if a.get("status") == "failed"]
         matched = [by_cell[a["cell_id"]] for a in completed if a.get("cell_id") in by_cell]
         reviewed = [r for r in matched if r.get("success") is not None]
         successful = [r for r in reviewed if r.get("success")]
-        tokens_vals = [r["total_tokens_delta"] for r in matched if r.get("total_tokens_delta") is not None]
+        det_evals = [_det_eval(a, raw_by_cell.get(a["cell_id"])) for a in completed]
+        det_valid = [e for e in det_evals if e is not None]
+        det_passes = [e for e in det_valid if _is_det_pass(e)]
+        tokens_vals = [_row_tokens(r) for r in matched if _row_tokens(r) is not None]
         total_tokens = sum(tokens_vals) if tokens_vals else None
         skill_chars = [r["skill_rendered_chars"] for r in matched if r.get("skill_rendered_chars") is not None]
         ctx_bytes = [r["context_payload_bytes"] for r in matched if r.get("context_payload_bytes") is not None]
-        unsup = sum(1 for r in matched if r.get("unsupported_claim") is True)
-        abst = sum(1 for r in matched if r.get("correct_abstention") is True)
+        det_unsup = sum(int(e.unsupported_claims) for e in det_valid)
+        det_abst = sum(1 for e in det_valid if e.abstention_required and e.abstention_ok)
         mode = arm_modes[arm]
         loaded_skills = [get_active_skill(name, mode=mode) for name in benchmark_skills]
         rule_counts = [len(skill.get("core_rules", [])) for skill in loaded_skills]
         static_chars = [len(render_skill(skill)) for skill in loaded_skills]
+
+        # Group tokens-per-deterministic-pass by the 12 (condition, request_id) cells
+        cell_buckets = {}
+        for a in completed:
+            row = by_cell.get(a["cell_id"])
+            ev = _det_eval(a, raw_by_cell.get(a["cell_id"]))
+            tok = _row_tokens(row) if row is not None else None
+            if tok is not None and _is_det_pass(ev):
+                key = (a.get("condition"), a.get("request_id", "").rsplit("_rep", 1)[0])
+                cell_buckets.setdefault(key, []).append(tok)
+        arm_cell_tokens[arm] = [mean(v) for v in cell_buckets.values() if v]
+
+        for cond in conditions:
+            c_attempts = [a for a in arm_attempts if a.get("condition") == cond]
+            c_completed = [a for a in c_attempts if a.get("status") == "completed"]
+            c_excluded = [a for a in c_attempts if a.get("status") == "excluded"]
+            c_failed = [a for a in c_attempts if a.get("status") == "failed"]
+            c_matched = [by_cell[a["cell_id"]] for a in c_completed if a.get("cell_id") in by_cell]
+            c_det = [_det_eval(a, raw_by_cell.get(a["cell_id"])) for a in c_completed]
+            c_det_valid = [e for e in c_det if e is not None]
+            c_det_pass = [e for e in c_det_valid if _is_det_pass(e)]
+            c_tok_vals = [_row_tokens(r) for r in c_matched if _row_tokens(r) is not None]
+            c_total_tok = sum(c_tok_vals) if c_tok_vals else None
+            c_skill_chars = [r["skill_rendered_chars"] for r in c_matched if r.get("skill_rendered_chars") is not None]
+            c_ctx_bytes = [r["context_payload_bytes"] for r in c_matched if r.get("context_payload_bytes") is not None]
+            arm_by_condition.append({
+                "arm": arm,
+                "condition": cond,
+                "attempts": len(c_attempts),
+                "completed": len(c_completed),
+                "excluded": len(c_excluded),
+                "failed": len(c_failed),
+                "deterministic_pass_count": len(c_det_pass),
+                "deterministic_pass_rate": (len(c_det_pass) / len(c_det_valid)) if c_det_valid else None,
+                "human_confirmed_status": "pending human review" if not reviewed else "reviewed",
+                "tokens_per_deterministic_pass": (c_total_tok / len(c_det_pass)) if (c_total_tok is not None and c_det_pass) else None,
+                "total_tokens": c_total_tok,
+                "mean_rendered_skill_chars": mean(c_skill_chars) if c_skill_chars else None,
+                "mean_rule_count": mean(rule_counts) if rule_counts else None,
+                "mean_context_bytes_per_turn": mean(c_ctx_bytes) if c_ctx_bytes else None,
+                "deterministic_unsupported_claims": sum(int(e.unsupported_claims) for e in c_det_valid),
+                "deterministic_correct_abstentions": sum(1 for e in c_det_valid if e.abstention_required and e.abstention_ok),
+            })
+
         row = {
             "arm": arm,
             "attempts": len(arm_attempts),
             "completed": len(completed),
             "excluded": len(excluded),
+            "failed": len(failed),
             "rule_counts": rule_counts,
             "mean_rule_count": mean(rule_counts) if rule_counts else None,
             "static_mean_rendered_skill_chars": mean(static_chars) if static_chars else None,
+            "deterministic_pass_count": len(det_passes),
+            "deterministic_pass_rate": (len(det_passes) / len(det_valid)) if det_valid else None,
+            "human_confirmed_status": "pending human review" if not reviewed else "reviewed",
             "success_rate": (len(successful) / len(reviewed)) if reviewed else None,
             "tokens_per_success": (total_tokens / len(successful)) if (total_tokens is not None and successful) else None,
+            "tokens_per_deterministic_pass": (total_tokens / len(det_passes)) if (total_tokens is not None and det_passes) else None,
             "total_tokens": total_tokens,
             "mean_rendered_skill_chars": mean(skill_chars) if skill_chars else None,
             "mean_context_bytes_per_turn": mean(ctx_bytes) if ctx_bytes else None,
-            "unsupported_claim_count": unsup,
-            "correct_abstention_count": abst,
+            "unsupported_claim_count": det_unsup,
+            "correct_abstention_count": det_abst,
         }
         table.append(row)
         by_arm[arm] = row
 
-    def _contrast(a_key, b_key, label):
+    def _contrast(a_key, b_key, label, fixed_note):
         a, b = by_arm[a_key], by_arm[b_key]
-        tok_diff = (
-            a["tokens_per_success"] - b["tokens_per_success"]
-            if a["tokens_per_success"] is not None and b["tokens_per_success"] is not None
-            else None
-        )
+        a_tps = a["tokens_per_success"] if a["tokens_per_success"] is not None else a["tokens_per_deterministic_pass"]
+        b_tps = b["tokens_per_success"] if b["tokens_per_success"] is not None else b["tokens_per_deterministic_pass"]
+        tok_diff = (a_tps - b_tps) if (a_tps is not None and b_tps is not None) else None
         ctx_diff = (
             a["mean_context_bytes_per_turn"] - b["mean_context_bytes_per_turn"]
             if a["mean_context_bytes_per_turn"] is not None and b["mean_context_bytes_per_turn"] is not None
@@ -550,19 +658,94 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
         return {
             "contrast": f"{a_key} vs {b_key}",
             "isolates": label,
+            "what_is_held_fixed_and_what_is_not": fixed_note,
+            "a_rule_counts": a["rule_counts"],
+            "a_static_mean_chars": a["static_mean_rendered_skill_chars"],
+            "b_rule_counts": b["rule_counts"],
+            "b_static_mean_chars": b["static_mean_rendered_skill_chars"],
             "tokens_per_success_diff": tok_diff,
             "mean_context_bytes_diff": ctx_diff,
         }
 
-    b_vs_c = _contrast("B", "C", "source + representation + volume")
-    cl_vs_c = _contrast("CL", "C", "padding volume")
-    b_vs_cl = _contrast(
-        "B",
-        "CL",
-        "guidance specificity at matched length, confounded with rule representation",
+    b_vs_c = _contrast(
+        "B", "C", "source + representation + volume",
+        "Evidence conditions, wordings, model, and prompt are held fixed; skill source, rule representation, rule count, and rendered length all vary.",
     )
-    b_vs_bl = _contrast("B", "BL", "length within AI-generated")
-    bl_vs_c = _contrast("BL", "C", "source at matched short length")
+    cl_vs_c = _contrast(
+        "CL", "C", "padding volume",
+        "Author, prose representation, core rules, invariants, policy, and conditions/wordings are held fixed; only trace-agnostic padding volume varies.",
+    )
+    b_vs_cl = _contrast(
+        "B", "CL", "guidance specificity at matched length, confounded with rule representation",
+        "Rendered length and conditions/wordings are matched; author, rule representation (structured dicts vs prose), and rule count vary.",
+    )
+    b_vs_bl = _contrast(
+        "B", "BL", "length within AI-generated",
+        "Author, structured dict rules, rule count, invariants, policy, and conditions/wordings are held fixed; only optional_references volume varies.",
+    )
+    bl_vs_c = _contrast(
+        "BL", "C", "source at matched short length",
+        "Short rendered length and conditions/wordings are approximately matched; author, rule representation, and rule count vary.",
+    )
+
+    def _bootstrap_interval(stat_fn, required_arms, resamples=10000, seed=20261207):
+        if any(not arm_cell_tokens.get(k) for k in required_arms):
+            missing = [k for k in required_arms if not arm_cell_tokens.get(k)]
+            return {
+                "estimate": None,
+                "ci_95_percentile": None,
+                "resamples": resamples,
+                "descriptive_only": True,
+                "note": f"Uncomputable: 0 completed cells in arm(s) {', '.join(missing)}. Interval is descriptive and does not support a significance claim.",
+            }
+        rng = random.Random(seed)
+        point = stat_fn({k: mean(arm_cell_tokens[k]) for k in required_arms})
+        boots = []
+        for _ in range(resamples):
+            means = {
+                k: mean(rng.choices(arm_cell_tokens[k], k=len(arm_cell_tokens[k])))
+                for k in required_arms
+            }
+            boots.append(stat_fn(means))
+        boots.sort()
+        lo = boots[int(0.025 * resamples)]
+        hi = boots[int(0.975 * resamples) - 1]
+        return {
+            "estimate": point,
+            "ci_95_percentile": [lo, hi],
+            "resamples": resamples,
+            "descriptive_only": True,
+            "note": "Cluster bootstrap over cell means (10,000 resamples, percentile); descriptive only and does not support a significance claim.",
+        }
+
+    factorial_effects = {
+        "metric": "tokens_per_deterministic_pass_cell_mean",
+        "length_effect": _bootstrap_interval(
+            lambda m: 0.5 * (m["B"] + m["CL"]) - 0.5 * (m["BL"] + m["C"]),
+            ("B", "BL", "C", "CL"),
+        ),
+        "author_effect": _bootstrap_interval(
+            lambda m: 0.5 * (m["B"] + m["BL"]) - 0.5 * (m["C"] + m["CL"]),
+            ("B", "BL", "C", "CL"),
+        ),
+        "interaction": _bootstrap_interval(
+            lambda m: (m["B"] - m["BL"]) - (m["CL"] - m["C"]),
+            ("B", "BL", "C", "CL"),
+        ),
+        "b_vs_bl_cell_mean_diff": _bootstrap_interval(
+            lambda m: m["B"] - m["BL"],
+            ("B", "BL"),
+        ),
+        "bl_vs_c_cell_mean_diff": _bootstrap_interval(
+            lambda m: m["BL"] - m["C"],
+            ("BL", "C"),
+        ),
+        "b_vs_c_cell_mean_diff": _bootstrap_interval(
+            lambda m: m["B"] - m["C"],
+            ("B", "C"),
+        ),
+    }
+
     residual_note = "Insufficient token data to compare B vs C and B vs CL residuals."
     if b_vs_c["tokens_per_success_diff"] is not None and b_vs_cl["tokens_per_success_diff"] is not None:
         if abs(b_vs_c["tokens_per_success_diff"]) > 0:
@@ -576,7 +759,9 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
 
     return {
         "schedule": "checkpoint2_bc",
+        "arm_by_condition": arm_by_condition,
         "arms": table,
+        "factorial_effects": factorial_effects,
         "attribution": {
             "B_vs_C": b_vs_c,
             "CL_vs_C": cl_vs_c,
