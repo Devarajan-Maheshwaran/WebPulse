@@ -9,6 +9,7 @@ import json
 import select
 import socketserver
 import threading
+import time
 
 
 class _SubscriberSlot:
@@ -29,9 +30,9 @@ class StateStore:
         self.max_queue = max_queue
 
     def _send_with_timeout(self, client, message):
-        # Never mutate client.settimeout(): BrokerHandler.handle() shares the
-        # same socket for recv(), so changing the socket timeout would cause
-        # quiet subscribers to time out on recv().
+        # Use non-blocking send() + select() with a total wall-clock deadline so
+        # partial writes on large messages cannot block past send_timeout, while
+        # BrokerHandler.handle() uses select() for recv() and never times out.
         use_select = False
         if hasattr(client, "fileno"):
             try:
@@ -42,13 +43,22 @@ class StateStore:
             client.sendall(message)
             return
 
+        if hasattr(client, "setblocking"):
+            client.setblocking(False)
+        deadline = time.monotonic() + self.send_timeout
         view = memoryview(message)
         sent = 0
         while sent < len(view):
-            _, writable, _ = select.select([], [client], [], self.send_timeout)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("subscriber send timed out")
+            _, writable, _ = select.select([], [client], [], remaining)
             if not writable:
                 raise TimeoutError("subscriber send timed out")
-            chunk_sent = client.send(view[sent:])
+            try:
+                chunk_sent = client.send(view[sent:])
+            except BlockingIOError:
+                continue
             if chunk_sent <= 0:
                 raise ConnectionResetError("subscriber socket closed during send")
             sent += chunk_sent
@@ -91,16 +101,20 @@ class StateStore:
 
     def subscribe(self, client):
         slot = _SubscriberSlot(client, maxlen=self.max_queue)
+        if hasattr(client, "setblocking"):
+            try:
+                client.setblocking(False)
+            except OSError:
+                pass
         with self.lock:
+            latest = dict(self.latest)
+            if latest:
+                initial = (json.dumps(latest, separators=(",", ":")) + "\n").encode("utf-8")
+                slot.queue.append(initial)
             self.subscribers.add(client)
             self._slots[client] = slot
-            latest = dict(self.latest)
             sub_count = len(self._slots)
         print(f"[State Broker] Client subscribed (Total active subscribers: {sub_count})")
-        if latest:
-            initial = (json.dumps(latest, separators=(",", ":")) + "\n").encode("utf-8")
-            with slot.cond:
-                slot.queue.append(initial)
         thread = threading.Thread(
             target=self._writer_loop,
             args=(slot,),
@@ -130,7 +144,11 @@ class BrokerHandler(socketserver.BaseRequestHandler):
         subscribed = False
         try:
             while True:
-                data = self.request.recv(4096)
+                select.select([self.request], [], [])
+                try:
+                    data = self.request.recv(4096)
+                except BlockingIOError:
+                    continue
                 if not data:
                     break
                 buffer += data.decode("utf-8")

@@ -193,6 +193,94 @@ class TestStateBrokerConcurrency(unittest.TestCase):
         c1.close()
         s1.close()
 
+    def test_subscribe_and_publish_interleaving_cannot_deliver_initial_state_after_newer(self):
+        store = StateStore()
+        store.publish({"seq": 1, "stress_state": "CALM"})
+
+        c1, s1 = socket.socketpair()
+        c1.settimeout(2.0)
+
+        # Hook json.dumps during subscribe so that if subscribe() builds the
+        # initial payload outside self.lock, publish(2) will overtake it.
+        orig_dumps = state_broker_mod.json.dumps
+        entered_sub_dumps = threading.Event()
+        release_sub_dumps = threading.Event()
+
+        def hooked_dumps(obj, *args, **kwargs):
+            if obj.get("seq") == 1 and not entered_sub_dumps.is_set():
+                entered_sub_dumps.set()
+                release_sub_dumps.wait(timeout=0.3)
+            return orig_dumps(obj, *args, **kwargs)
+
+        state_broker_mod.json.dumps = hooked_dumps
+        try:
+            sub_thread = threading.Thread(target=store.subscribe, args=(s1,))
+            sub_thread.start()
+            self.assertTrue(entered_sub_dumps.wait(timeout=1.0))
+
+            pub_thread = threading.Thread(
+                target=store.publish, args=({"seq": 2, "stress_state": "NORMAL"},)
+            )
+            pub_thread.start()
+            # Give publish(2) a chance to run if subscribe() released self.lock
+            time.sleep(0.05)
+            release_sub_dumps.set()
+            sub_thread.join(timeout=2.0)
+            pub_thread.join(timeout=2.0)
+        finally:
+            state_broker_mod.json.dumps = orig_dumps
+
+        received = []
+        buf = b""
+        while len(received) < 2:
+            chunk = c1.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                if line:
+                    received.append(json.loads(line.decode("utf-8"))["seq"])
+
+        self.assertEqual(received, [1, 2])
+        self.assertEqual(store.latest["seq"], 2)
+        store.unsubscribe(s1)
+        c1.close()
+        s1.close()
+
+    def test_real_stalled_tcp_socket_times_out_within_send_timeout_budget(self):
+        store = StateStore(send_timeout=0.1)
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+
+        peer = socket.create_connection(("127.0.0.1", port), timeout=2.0)
+        # Shrink peer receive buffer so TCP window fills quickly and peer never reads
+        peer.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        server_sock, _ = listener.accept()
+        server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+
+        store.subscribe(server_sock)
+        # Publish multiple 1 MB payloads until kernel loopback buffers fill and stall
+        big_blob = "x" * (1024 * 1024)
+        t0 = time.monotonic()
+        for i in range(16):
+            store.publish({"seq": i, "blob": big_blob})
+            if server_sock not in store.subscribers:
+                break
+
+        deadline = time.monotonic() + 2.0
+        while server_sock in store.subscribers and time.monotonic() < deadline:
+            time.sleep(0.02)
+        elapsed = time.monotonic() - t0
+        self.assertNotIn(server_sock, store.subscribers)
+        self.assertLess(elapsed, 2.0)
+
+        peer.close()
+        server_sock.close()
+        listener.close()
+
 
 if __name__ == "__main__":
     unittest.main()
