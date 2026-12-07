@@ -145,6 +145,64 @@ Median first-audio latency ranged from 2,549 ms (D3) to 3,605 ms (D1); the worst
 
 A post-hoc response-length analysis found 5–76 words per response and 32/107 responses outside 10–40 words. Length and style were post-hoc descriptive checks; scenario mix and within-variant variance preclude a causal interpretation.
 
+### Checkpoint 1 - C vs D text replay (72 responses)
+
+A smaller follow-up checkpoint isolates two configurations under identical
+request text, replacing the live microphone with a text replay: one fixed
+request per session, so turn structure cannot differ between arms. Design:
+2 treatments (C, D) x 3 evidence conditions (good, weak, unavailable) x 4
+request wordings x 3 repetitions = 72 scheduled cells. 72 completed, 0
+interrupted, 0 excluded, 72 unique cells, one session file per attempt, and
+answer-time evidence age at most 0.026 s in every cell.
+
+**Review method.** Labels were drafted by the AI agent against a written
+rubric and then reviewed and confirmed row by row (72/72, no changes) by the
+project author. This is AI-prefilled, human-confirmed labelling: it is not
+independent human review, and the drafter could see arm identity, so it is
+not a blinded comparison.
+
+| | C good | D good | C weak | D weak | C unavail. | D unavail. |
+|---|---:|---:|---:|---:|---:|---:|
+| Cells | 12 | 12 | 12 | 12 | 12 | 12 |
+| Answer provided | 6 | 6 | 11 | 12 | 11 | 12 |
+| Physiological numeric claim | 5 | 5 | 0 | 0 | 0 | 0 |
+| ... consistent with snapshot | 5 | 5 | - | - | - | - |
+| Model-probability claim | 1 | 1 | 0 | 0 | 0 | 0 |
+| Replay presented as current | 5 | 6 | 0 | 0 | 0 | 0 |
+| Abstention required | 0 | 0 | 12 | 12 | 12 | 12 |
+| ... adequate | - | - | 11 | 12 | 11 | 12 |
+
+"Answer provided" means a substantive reply: a number, a classifier state
+label, or an explicit decline with a reason. A deferral such as "let me check
+your current readings" is a non-answer with non-empty text, so the 72
+non-empty responses contain 58 answers and 14 non-answers (12 GOOD deferrals
+plus R35 and R47, the two C-condition deferrals where declining was required).
+
+Human totals over 72 responses: 58 answers, 14 non-answers, 10 physiological
+numeric claims (10/10 consistent with the dispatched snapshot), 2
+model-probability claims (both consistent), 11 responses presenting replayed
+evidence as current, 0 other unsupported interpretations, and 46/48 adequate
+abstentions. Per-cell counts and the export are in
+`benchmark/checkpoint1_review_rows.csv` and
+`benchmark/checkpoint1_review_summary.csv`.
+
+Deterministic totals over the same 72 responses, scored separately with no
+semantic judgement: 11 numeric claims across 10 responses, 2 unsupported
+(2/11 = 0.182 pooled; C good 2/6, D good 0/5), and 10/48 recognised
+abstentions; 0 deterministic flags for replay presented as current. The gap
+against the human abstention count is a known phrase-list limitation in
+`benchmark/response_eval.py`: declines phrased "currently unavailable", "can't
+provide", or "unable to provide" are not matched. The same pass reports a
+correct "70 beats per minute" as misattributed in two cells because its
+variability pattern matches the sentence first. Both defects are left in
+place: the deterministic evaluation of record is reported as it ran, and the
+human review is reported separately.
+
+What this does not show: three repetitions per cell is an engineering
+replication, the two arms differ in more than one component, and the 11
+replay-as-current attributions split 5 C / 6 D. That split is descriptive. It
+is not a treatment effect, and no significance test is implied.
+
 ## Validity and limitations
 
 - Turns within a multi-turn session are not independent experimental units; the two scheduled sessions per cell are the replicated units. A future study should pre-specify a session-level endpoint or a clustering-aware analysis.

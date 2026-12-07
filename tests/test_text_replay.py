@@ -371,5 +371,96 @@ def GeminiLiveEmotionAgent_import():
     return GeminiLiveEmotionAgent
 
 
+class FakeStreamingWS(FakeWS):
+    """Async-iterable socket so `_receive_server` can be driven directly."""
+
+    def __init__(self, messages):
+        super().__init__()
+        self._messages = list(messages)
+
+    def __aiter__(self):
+        return self._stream()
+
+    async def _stream(self):
+        for message in self._messages:
+            yield message
+
+
+class TestReplayTurnLoggingWithoutMicrophone(unittest.TestCase):
+    """Regression: text replay crashed on the microphone counters.
+
+    Text mode sets ``microphone = None``, so dereferencing
+    ``microphone.dropped_audio_chunks`` at turnComplete raised AttributeError
+    before the interaction was recorded. The turn was then never logged and
+    the runner only ever saw a timeout.
+    """
+
+    def test_turn_complete_logs_with_no_microphone_object(self):
+        session = make_agent()
+        self.assertIsNone(session.microphone)
+        logged = []
+        session.session_logger.log_entry = lambda *a, **k: logged.append(k)
+        # run() initialises these before the receive loop; this test drives the
+        # handler directly.
+        session._connection_attempts = 1
+        session._websocket_disconnects = 0
+        ws = FakeStreamingWS([json.dumps({"serverContent": {"turnComplete": True}})])
+
+        with self.assertRaises(ConnectionError) as ctx:
+            asyncio.run(session._receive_server(ws))
+
+        self.assertEqual(str(ctx.exception), "replay_turn_complete")
+        self.assertEqual(len(logged), 1)
+        metadata = logged[0]["interaction_metadata"]
+        self.assertTrue(metadata["turn_logged"])
+        self.assertEqual(metadata["mic_dropped_chunks_total"], 0)
+        self.assertEqual(metadata["mic_dropped_chunks_during_turn"], 0)
+
+
+class TestReplayDoesNotRedispatchOnUnexpectedError(unittest.TestCase):
+    """Regression: an unexpected error reconnected and resent the request.
+
+    One fixed request per session means a replay turn must never be dispatched
+    twice; an unexpected exception has to end the attempt with a non-zero exit
+    code that the runner records, instead of looping.
+    """
+
+    def test_unexpected_error_aborts_after_a_single_connection(self):
+        session = make_agent()
+        connections = []
+
+        class Boom:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                connections.append(1)
+                raise RuntimeError("boom")
+
+            async def __aexit__(self, *exc_info):
+                return False
+
+        class NullLogger:
+            def start_session(self, **kwargs):
+                pass
+
+            def stop_session(self):
+                return None
+
+            def log_entry(self, *args, **kwargs):
+                pass
+
+        session.session_logger = NullLogger()
+        with mock.patch("live_emotion_agent.websockets.connect",
+                        lambda *a, **k: Boom()), mock.patch(
+                "live_emotion_agent.sd", None):
+            with self.assertRaises(SystemExit) as ctx:
+                asyncio.run(session.run())
+
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertEqual(len(connections), 1)
+        self.assertFalse(session._replay_finished)
+
+
 if __name__ == "__main__":
     unittest.main()

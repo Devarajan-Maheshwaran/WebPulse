@@ -344,3 +344,22 @@ The protocol and analyzer were committed before collection in
 Raw session JSONs contain speech transcripts and remain private. Public
 analysis uses the labels and aggregate CSV; regenerating the summary requires
 the local `sessions/pilot/*.json` exports.
+
+## Reviewed-label export
+
+`benchmark/review_export.py` joins a reviewed label file to `attempts.jsonl`
+one-to-one and writes only allow-listed fields. Everything else on the input
+rows - notes, transcripts, responses, session paths - is dropped before
+writing, and rows carrying a private field are rejected rather than cleaned.
+Missing, unmatched, and duplicated cells are reported in the summary instead
+of being silently dropped:
+
+```powershell
+python -m benchmark.review_export --run-dir <private run dir> ^
+    --review <reviewed labels.csv> --out-dir benchmark
+```
+
+The exported summary uses cells as the denominator in every group. "Answer
+provided" means a number, a classifier state label, or an explicit decline
+with a reason; a deferral with no content is a non-answer even though its text
+is non-empty.

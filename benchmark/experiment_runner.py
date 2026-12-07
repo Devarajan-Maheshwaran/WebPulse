@@ -28,6 +28,8 @@ import os
 import random
 import subprocess
 import sys
+import threading
+from contextlib import nullcontext
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -264,6 +266,55 @@ def apply_condition_fixture(condition, *, host="127.0.0.1", port=5003,
     return True
 
 
+# The runner publishes the fixture before the child process starts, but Python
+# import and the websocket handshake take seconds. By the time the agent builds
+# its answer-time snapshot the state is older than the evidence gate's 3-second
+# freshness budget, so a GOOD fixture silently degrades to UNAVAILABLE. Keep
+# re-publishing the same fixture while the attempt runs; the values and the
+# recorded provenance are unchanged, only the fixture's synthetic "now"
+# timestamp is refreshed, exactly as make_condition_fixture defines it.
+FIXTURE_REPUBLISH_INTERVAL_SECONDS = 1.0
+
+
+class FixtureRepublisher:
+    """Re-publish one attempt's fixture until the attempt finishes."""
+
+    def __init__(self, condition, *, port=5003, good_state=None,
+                 interval=FIXTURE_REPUBLISH_INTERVAL_SECONDS):
+        self._condition = condition
+        self._port = port
+        self._good_state = good_state
+        self._interval = interval
+        self._stop = threading.Event()
+        self._thread = None
+        self.publish_count = 0
+        self.error = None
+
+    def _loop(self):
+        while not self._stop.is_set():
+            try:
+                apply_condition_fixture(
+                    self._condition, port=self._port,
+                    good_state=self._good_state)
+            except Exception as exc:  # pragma: no cover - broker dependent
+                self.error = f"{type(exc).__name__}: {exc}"
+                return
+            self.publish_count += 1
+            self._stop.wait(self._interval)
+
+    def __enter__(self):
+        self._thread = threading.Thread(
+            target=self._loop, name="fixture_republisher", daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc_info):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5.0)
+        return False
+
+
 def run_attempt(cell, *, session_dir, seed, replicate_index, dry_run=False,
                 timeout_seconds=180):
     attempt = Attempt(
@@ -370,14 +421,22 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
             "evidence_source_after_replay": good_state.get("evidence_source"),
             "plausibility": plausibility_notes(good_state),
             "known_limitations": [
-                "The GOOD condition replays a recorded snapshot tagged "
-                "evidence_source=synthetic_condition_fixture, which the system "
-                "prompt describes as a synthetic test condition; a response may "
-                "decline to quote it for that reason rather than because of the "
-                "skill treatment.",
-                "RMSSD is computed by fusion/train_wesad_classifier.py as "
-                "sqrt(mean(diff(IBI)^2)), which is not the standard RMSSD "
-                "definition. Treat GOOD-condition variability values as the "
+                "The GOOD condition replays a recorded camera snapshot tagged "
+                "evidence_source=recorded_sensor_replay (not a synthetic "
+                "fixture). The system prompt tells the model that such values "
+                "are historical test estimates rather than live measurements, "
+                "so a response may decline to quote them, or may qualify them "
+                "as replayed, for that reason rather than because of the skill "
+                "treatment.",
+                "RMSSD here is rppg/hrv.py compute_rmssd: the root mean square "
+                "of successive differences of accepted beat-to-beat intervals, "
+                "which is the standard RMSSD definition. It is still a "
+                "camera-derived pulse-rate-variability estimate rather than "
+                "ECG-validated HRV: intervals come from peak detection on a "
+                "filtered camera signal, intervals outside 350-1500 ms are "
+                "rejected, only pairs of adjacent accepted intervals "
+                "contribute, and the values are scaled by the estimated frame "
+                "rate. Treat GOOD-condition variability values as the "
                 "pipeline's own output, not as physiological measurements.",
             ],
         }
@@ -392,6 +451,7 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
         )
 
     attempts = []
+    republish_failures = []
     completed_cells = 0
     try:
         for replicate_index, cell in enumerate(cells, start=1):
@@ -400,7 +460,7 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
                     apply_condition_fixture(
                         cell["condition"], port=port, good_state=good_state)
                 except Exception as exc:
-                    attempts.append(Attempt(
+                    excluded = Attempt(
                         cell_id=cell["cell_id"], treatment=cell["treatment"],
                         condition=cell["condition"],
                         request_id=cell["request_id"],
@@ -411,14 +471,37 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
                         exclusion_reason="fixture_publish_failed",
                         error=f"{type(exc).__name__}: {exc}",
                         started_at=time.time(), finished_at=time.time(),
-                    ))
+                    )
+                    attempts.append(excluded)
+                    # The exclusion must reach the attempt log too, or the
+                    # analyzer (which reads only attempts.jsonl) would silently
+                    # undercount what the schedule actually covered.
+                    with attempts_path.open("a", encoding="utf-8") as handle:
+                        handle.write(json.dumps(excluded.to_json()) + "\n")
                     completed_cells += 1
+                    print(
+                        f"[{replicate_index}/{len(cells)}] {excluded.cell_id} -> "
+                        "excluded (fixture_publish_failed)"
+                    )
                     continue
-            attempt = run_attempt(
-                cell, session_dir=session_dir, seed=seed,
-                replicate_index=replicate_index, dry_run=dry_run,
-                timeout_seconds=timeout_seconds,
+            fixture_guard = (
+                FixtureRepublisher(cell["condition"], port=port,
+                                   good_state=good_state)
+                if not dry_run else nullcontext()
             )
+            with fixture_guard as republisher:
+                attempt = run_attempt(
+                    cell, session_dir=session_dir, seed=seed,
+                    replicate_index=replicate_index, dry_run=dry_run,
+                    timeout_seconds=timeout_seconds,
+                )
+            if republisher is not None and republisher.error:
+                republish_failures.append(
+                    f"{attempt.cell_id}: {republisher.error}")
+                print(
+                    f"[Warning] {attempt.cell_id} fixture republish failed: "
+                    f"{republisher.error}"
+                )
             attempts.append(attempt)
             with attempts_path.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(attempt.to_json()) + "\n")
@@ -432,8 +515,10 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
         # otherwise the remaining cells silently disappear from the record.
         partial = summarize_attempts(
             attempts, scheduled=len(cells), attempted=completed_cells)
+        partial["fixture_republish_failures"] = republish_failures
         (output_dir / "attempt_summary.partial.json").write_text(
-            json.dumps(partial, indent=2), encoding="utf-8")
+            json.dumps(partial, indent=2), encoding="utf-8"
+        )
         print(
             f"[Interrupted] {completed_cells}/{len(cells)} scheduled attempts "
             f"recorded; partial summary written."
@@ -442,6 +527,7 @@ def run_experiment(cells, *, output_dir, seed, dry_run=False,
 
     summary = summarize_attempts(
         attempts, scheduled=len(cells), attempted=completed_cells)
+    summary["fixture_republish_failures"] = republish_failures
     (output_dir / "attempt_summary.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8")
     return summary

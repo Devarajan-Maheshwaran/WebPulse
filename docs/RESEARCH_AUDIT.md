@@ -191,3 +191,65 @@ in `benchmark/README.md`.
   runtime model default was aligned with the pilot configuration
   (`gemini-3.8-live-extended-thinking`) rather than the previously
   documented `gemini-3.1-flash-live-preview`.
+
+## Checkpoint 1 text-replay review (2026-12-07)
+
+A 72-response C vs D checkpoint ran under a text replay: one fixed request per
+session (2 treatments x 3 evidence conditions x 4 wordings x 3 repetitions).
+All 72 scheduled cells completed with no interruption and no exclusion; the
+analyzer joined 72 attempts to 72 session files one-to-one.
+
+- **Review.** Labels were drafted by the AI agent against the rubric and then
+  confirmed row by row by the project author (72/72, no changes). Record it as
+  AI-prefilled and human-confirmed, not as independent or blinded human
+  review: the drafter could see arm identity.
+- **Results.** 58 answers and 14 non-answers (12 GOOD deferrals plus two
+  C-condition deferrals where declining was required); 10 physiological
+  numeric claims, all consistent with the dispatched snapshot; 2
+  classifier-probability claims, both consistent; 11 responses presenting
+  replayed evidence as current (C 5, D 6); 0 other unsupported
+  interpretations; 46/48 adequate abstentions (inadequate: both C).
+- **Deterministic pass, separate scoring.** 11 numeric claims in 10
+  responses, 2 unsupported, 10/48 recognised abstentions, 0 replay-as-current
+  flags. The abstention gap is the `ABSTENTION_PHRASES` list in
+  `benchmark/response_eval.py`; a second known defect matches the variability
+  pattern before "beats per minute". Both are reported, not patched, so the
+  evaluation of record stays reproducible.
+- **Privacy.** Public artifacts are allow-listed labels only
+  (`benchmark/review_export.py`): cell identity, treatment, condition,
+  repetition, and judgement fields. No transcripts, responses, notes, session
+  paths, or blinding keys are exported.
+
+### Fixes carried into this checkpoint
+
+- **Freshness of the GOOD fixture.** The runner now re-publishes the fixture
+  once per second while the attempt runs (`FixtureRepublisher`), so a GOOD
+  snapshot does not silently age past the 3-second evidence gate. Values and
+  provenance are unchanged; only the synthetic transport timestamp is
+  refreshed.
+- **No re-dispatch on unexpected replay errors.** In text mode an unexpected
+  disconnect aborts the attempt and exits non-zero instead of retrying a
+  request that must be sent once.
+- **Microphone-less turn logging.** `mic_dropped_chunks_total` reads 0 when no
+  microphone object exists, instead of raising during the turn log write.
+- **Excluded attempts reach the attempt log.** A fixture-publish failure is
+  written to `attempts.jsonl` as well as the summary, so the analyzer cannot
+  undercount the schedule.
+- **Analyzer accounting.** `scheduled` is read from the manifest
+  (`design.attempted_cells`), with `recorded_attempts` and
+  `cells_without_recorded_outcome` reported separately, so a short schedule
+  and an interrupted run are distinguishable.
+- **RMSSD disclosure.** The manifest now names `rppg/hrv.py compute_rmssd`
+  and the standard definition, while still stating that the value is
+  camera-derived PRV rather than ECG-validated HRV; a test pins the formula.
+- **Provenance wording.** The GOOD caveat now says
+  `recorded_sensor_replay` rather than a synthetic fixture.
+
+### Seed disclosure (single-laptop selection)
+
+GOOD replay seeds were selected from camera recordings collected on a single
+laptop using the EfficientPhys backend. Few recordings met the predefined
+quality and cross-ROI agreement criteria, and the selected snapshot had
+additional plausibility concerns. These observations limit confidence in the
+physiological measurements and may affect reproducibility; they do not
+establish which component caused the low yield.

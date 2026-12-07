@@ -26,6 +26,16 @@ class TestHrFeatureIntegrity(unittest.TestCase):
         peaks = np.array([0, 24, 72, 96, 123], dtype=int)
         self.assertAlmostEqual(compute_rmssd(peaks, fps=30.0), 100.0)
 
+    def test_rmssd_matches_the_textbook_definition(self):
+        # The disclosure in benchmark/experiment_runner.py says RMSSD here is
+        # the standard definition; this pins the formula it refers to.
+        # 1 sample == 1 ms at fps=1000, so peaks are exact cumulative IBIs.
+        ibis = np.array([800.0, 850.0, 900.0, 820.0, 870.0])
+        peaks = np.concatenate([[0], np.cumsum(ibis)]).astype(int)
+        expected = float(np.sqrt(np.mean(np.square(np.diff(ibis)))))
+        self.assertAlmostEqual(compute_rmssd(peaks, fps=1000.0), expected,
+                               places=9)
+
     def test_rmssd_returns_none_when_no_adjacent_valid_intervals_exist(self):
         # 800, 1600, 800 ms: no pair of adjacent valid intervals.
         peaks = np.array([0, 24, 72, 96], dtype=int)
