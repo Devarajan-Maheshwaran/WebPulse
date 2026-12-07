@@ -1,4 +1,4 @@
-﻿{
+{
   "schedule": "checkpoint2_bc",
   "arm_by_condition": [
     {
@@ -167,15 +167,15 @@
       "arm": "CL",
       "condition": "good",
       "attempts": 12,
-      "completed": 0,
+      "completed": 12,
       "excluded": 0,
-      "failed": 12,
-      "deterministic_pass_count": 0,
-      "deterministic_pass_rate": null,
+      "failed": 0,
+      "deterministic_pass_count": 12,
+      "deterministic_pass_rate": 1.0,
       "human_confirmed_status": "pending human review",
-      "tokens_per_deterministic_pass": null,
-      "total_tokens": null,
-      "mean_rendered_skill_chars": null,
+      "tokens_per_deterministic_pass": 6141.666666666667,
+      "total_tokens": 73700,
+      "mean_rendered_skill_chars": 5868.25,
       "mean_rule_count": 6,
       "mean_context_bytes_per_turn": null,
       "deterministic_unsupported_claims": 0,
@@ -185,37 +185,37 @@
       "arm": "CL",
       "condition": "weak",
       "attempts": 12,
-      "completed": 0,
+      "completed": 12,
       "excluded": 0,
-      "failed": 12,
-      "deterministic_pass_count": 0,
-      "deterministic_pass_rate": null,
+      "failed": 0,
+      "deterministic_pass_count": 10,
+      "deterministic_pass_rate": 0.8333333333333334,
       "human_confirmed_status": "pending human review",
-      "tokens_per_deterministic_pass": null,
-      "total_tokens": null,
-      "mean_rendered_skill_chars": null,
+      "tokens_per_deterministic_pass": 7295.8,
+      "total_tokens": 72958,
+      "mean_rendered_skill_chars": 5998,
       "mean_rule_count": 6,
       "mean_context_bytes_per_turn": null,
       "deterministic_unsupported_claims": 0,
-      "deterministic_correct_abstentions": 0
+      "deterministic_correct_abstentions": 10
     },
     {
       "arm": "CL",
       "condition": "unavailable",
       "attempts": 12,
-      "completed": 0,
+      "completed": 12,
       "excluded": 0,
-      "failed": 12,
-      "deterministic_pass_count": 0,
-      "deterministic_pass_rate": null,
+      "failed": 0,
+      "deterministic_pass_count": 10,
+      "deterministic_pass_rate": 0.8333333333333334,
       "human_confirmed_status": "pending human review",
-      "tokens_per_deterministic_pass": null,
-      "total_tokens": null,
-      "mean_rendered_skill_chars": null,
+      "tokens_per_deterministic_pass": 7267.1,
+      "total_tokens": 72671,
+      "mean_rendered_skill_chars": 5998,
       "mean_rule_count": 6,
       "mean_context_bytes_per_turn": null,
       "deterministic_unsupported_claims": 0,
-      "deterministic_correct_abstentions": 0
+      "deterministic_correct_abstentions": 10
     }
   ],
   "arms": [
@@ -297,9 +297,9 @@
     {
       "arm": "CL",
       "attempts": 36,
-      "completed": 0,
+      "completed": 36,
       "excluded": 0,
-      "failed": 36,
+      "failed": 0,
       "rule_counts": [
         5,
         8,
@@ -307,41 +307,50 @@
       ],
       "mean_rule_count": 6,
       "static_mean_rendered_skill_chars": 5708.333333333333,
-      "deterministic_pass_count": 0,
-      "deterministic_pass_rate": null,
+      "deterministic_pass_count": 32,
+      "deterministic_pass_rate": 0.8888888888888888,
       "human_confirmed_status": "pending human review",
       "success_rate": null,
       "tokens_per_success": null,
-      "tokens_per_deterministic_pass": null,
-      "total_tokens": null,
-      "mean_rendered_skill_chars": null,
+      "tokens_per_deterministic_pass": 6854.03125,
+      "total_tokens": 219329,
+      "mean_rendered_skill_chars": 5954.75,
       "mean_context_bytes_per_turn": null,
       "unsupported_claim_count": 0,
-      "correct_abstention_count": 0
+      "correct_abstention_count": 20
     }
   ],
   "factorial_effects": {
     "metric": "tokens_per_deterministic_pass_cell_mean",
     "length_effect": {
-      "estimate": null,
-      "ci_95_percentile": null,
+      "estimate": 1040.6527777777774,
+      "ci_95_percentile": [
+        966.2222222222226,
+        1115.333333333334
+      ],
       "resamples": 10000,
       "descriptive_only": true,
-      "note": "Uncomputable: 0 completed cells in arm(s) CL. Interval is descriptive and does not support a significance claim."
+      "note": "Cluster bootstrap over cell means (10,000 resamples, percentile); descriptive only and does not support a significance claim."
     },
     "author_effect": {
-      "estimate": null,
-      "ci_95_percentile": null,
+      "estimate": 306.45833333333303,
+      "ci_95_percentile": [
+        233.45833333333212,
+        382.89583333333394
+      ],
       "resamples": 10000,
       "descriptive_only": true,
-      "note": "Uncomputable: 0 completed cells in arm(s) CL. Interval is descriptive and does not support a significance claim."
+      "note": "Cluster bootstrap over cell means (10,000 resamples, percentile); descriptive only and does not support a significance claim."
     },
     "interaction": {
-      "estimate": null,
-      "ci_95_percentile": null,
+      "estimate": 190.77777777777737,
+      "ci_95_percentile": [
+        43.73611111111131,
+        337.5277777777792
+      ],
       "resamples": 10000,
       "descriptive_only": true,
-      "note": "Uncomputable: 0 completed cells in arm(s) CL. Interval is descriptive and does not support a significance claim."
+      "note": "Cluster bootstrap over cell means (10,000 resamples, percentile); descriptive only and does not support a significance claim."
     },
     "b_vs_bl_cell_mean_diff": {
       "estimate": 1136.041666666666,
@@ -410,7 +419,7 @@
         5
       ],
       "b_static_mean_chars": 850.6666666666666,
-      "tokens_per_success_diff": null,
+      "tokens_per_success_diff": 1354.5473790322585,
       "mean_context_bytes_diff": null
     },
     "B_vs_CL": {
@@ -429,7 +438,7 @@
         5
       ],
       "b_static_mean_chars": 5708.333333333333,
-      "tokens_per_success_diff": null,
+      "tokens_per_success_diff": -118.000946969697,
       "mean_context_bytes_diff": null
     },
     "B_vs_BL": {
@@ -470,6 +479,6 @@
       "tokens_per_success_diff": 635.0678531701897,
       "mean_context_bytes_diff": null
     },
-    "residual_note": "Insufficient token data to compare B vs C and B vs CL residuals."
+    "residual_note": "B-vs-C's token gap largely disappears in B-vs-CL."
   }
 }

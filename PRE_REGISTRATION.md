@@ -61,3 +61,4 @@ Evidence conditions, request wording, model, voice, prompt, hardware and environ
 
 | Timestamp | Change | Reason |
 | --- | --- | --- |
+| `2026-12-07T18:21:00Z` | Fixed `live_emotion_agent.py` lines 433–436 (`WEBPULSE_SKILL_MODE` allowlist) between runs and collected `CL` in a separate 36-turn pass (`2026-12-07T18:21:24Z` to `18:37:11Z`) without re-collecting `B`, `BL`, or `C`. | The initial 144-attempt run (`17:31:12Z` to `18:02:31Z`) rejected all `36/36` `CL` attempts before reaching Gemini because `developer_long` was absent from the `WEBPULSE_SKILL_MODE` allowlist. |

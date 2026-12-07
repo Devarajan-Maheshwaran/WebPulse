@@ -15,18 +15,15 @@ behaviour under those conditions, not the physiology.
 > clinically validated measurement instrument. Python 3.11 · EfficientPhys
 > ONNX · Gemini Live · MIT licence.
 
-**Status.** Exploratory. A 98-session pilot (2026-12-01) and a 72-response
-text-replay checkpoint (2026-12-06, labels confirmed 2026-12-07) are complete
-and documented. The developer-authored baseline remains competitive; nothing
-here establishes that the proposed configuration is superior. A pre-registered
-follow-up `checkpoint2_bc` (144 scheduled, 144 attempted, 100 completed) was
-run live on 2026-12-07 with `B`, `BL`, and `C` completing (`34`, `33`, `33`) and
-`CL` failing `36/36` because `live_emotion_agent.py` rejected `developer_long`
-in `WEBPULSE_SKILL_MODE` (plus `6` trailing exclusions after broker shutdown);
-deterministic v2 counts are reported and human review is outstanding.
-`checkpoint3_fault` (18 scheduled) remains dry-run only (not executed live) due
-to the same `WEBPULSE_SKILL_MODE` allowlist defect for `candidate_faulty` and
-`candidate_faulty_validated`.
+**Status.** Exploratory. A 98-session pilot (2026-12-01), a 72-response
+text-replay checkpoint (2026-12-06, labels confirmed 2026-12-07), and two
+follow-up checkpoints on 2026-12-07 (`checkpoint2_bc`, 144 scheduled / 136
+completed across `B`, `BL`, `C`, and a post-fix `CL` pass; and
+`checkpoint3_fault`, 18/18 completed) are documented below. Deterministic `v2`
+evaluator counts are reported for `checkpoint2_bc`; human confirmation of the
+136 draft rows is outstanding. The developer-authored baseline remains
+competitive; nothing here establishes that the proposed configuration is
+superior.
 
 > **Research brief:** See [`docs/RESEARCH_BRIEF.md`](docs/RESEARCH_BRIEF.md) for
 > a concise research brief summarizing the transfer framing, pilot vs.
@@ -254,24 +251,29 @@ identity.
 Pre-registered in [`PRE_REGISTRATION.md`](PRE_REGISTRATION.md) (protocol commit
 `8a2fb99`, seed `20261207`): 4 arms (`B`, `BL`, `C`, `CL`) in a 2 × 2 factorial
 design × 3 evidence conditions × 4 wordings × 3 repetitions = 144 scheduled
-attempts. All 144 were attempted (`100` completed, `38` failed, `6` excluded).
-Every `CL` attempt (`36/36`) failed before reaching Gemini because
-`live_emotion_agent.py` rejects `developer_long` in `WEBPULSE_SKILL_MODE`; `1`
-`B` and `1` `C` attempt failed at runtime; and attempts `139–144` were excluded
-(`fixture_republish_failed` / `fixture_publish_failed`) after `state_broker.py`
-stopped at `18:01:58Z`.
+attempts. In the initial run (`17:31:12Z`–`18:02:31Z`), `B`, `BL`, and `C`
+completed `34/36`, `33/36`, and `33/36` (`2` runtime failures, `6` trailing
+exclusions in cells `139–144` after broker shutdown), while `CL` failed `36/36`
+because `live_emotion_agent.py` rejected `developer_long` in
+`WEBPULSE_SKILL_MODE`. Between runs (recorded in `PRE_REGISTRATION.md` §7), the
+allowlist in `live_emotion_agent.py` was updated and `CL` was collected in a
+separate 36-turn pass (`18:21:24Z`–`18:37:11Z`, `36/36` completed) without
+re-collecting `B`, `BL`, or `C` (total `136/144` completed).
 
 | Arm | *n* (attempted / completed) | Rendered chars (static mean / turn mean) | Rule counts (mean) | Tokens / deterministic pass | Deterministic pass rate (`v2`) | Human-confirmed status |
 | --- | --- | --- | --- | --- | --- | --- |
 | `B` | 36 / 34 | 5,763 / 6,017.7 | 8, 10, 9 (9.0) | 6,736.0 | 33 / 34 (97.1%) | Pending human review |
 | `BL` | 36 / 33 | 1,018.3 / 951.5 | 8, 10, 9 (9.0) | 6,134.6 | 29 / 33 (87.9%) | Pending human review |
 | `C` | 36 / 33 | 850.7 / 786.0 | 5, 8, 5 (6.0) | 5,499.5 | 31 / 33 (93.9%) | Pending human review |
-| `CL` | 36 / 0 | 5,708.3 / — | 5, 8, 5 (6.0) | — | 0 / 0 (—) | Pending human review |
+| `CL` | 36 / 36 | 5,708.3 / 5,954.8 | 5, 8, 5 (6.0) | 6,854.0 | 32 / 36 (88.9%) | Pending human review |
 
-- **2 × 2 factorial effects (cell-mean tokens per deterministic pass, 10,000-resample cluster bootstrap 95% percentile intervals; descriptive only):** `length_effect`, `author_effect`, and `interaction` are uncomputable from this run because `CL` had `0/36` completed turns. Across the completed arms, `B − BL` is `+1,136.0` tokens (`[1,018.1, 1,252.1]`), `BL − C` is `+211.1` tokens (`[103.7, 319.1]`), and `B − C` is `+1,347.1` tokens (`[1,267.1, 1,431.2]`).
+- **2 × 2 factorial effects (cell-mean tokens per deterministic pass, 10,000-resample cluster bootstrap 95% percentile intervals; descriptive only, not significance claims):**
+  - `length_effect` (`mean(B, CL) − mean(BL, C)`): `+1,040.7` tokens (`[966.2, 1,115.3]`).
+  - `author_effect` (`mean(B, BL) − mean(C, CL)`): `+306.5` tokens (`[233.5, 382.9]`).
+  - `interaction` (`(B − BL) − (CL − C)`): `+190.8` tokens (`[43.7, 337.5]`).
 - **Confound:** Author is inseparable from rule representation (`B`/`BL` use 8–10 structured dict rules; `C`/`CL` use 5–8 prose strings).
-- **Fault detection (`checkpoint3_fault`):** Not executed live because `live_emotion_agent.py` rejects `candidate_faulty` and `candidate_faulty_validated`. In dry-run gate evaluation (`18` scheduled), `drop_invariant` (`6/6`) and `invert_policy_boolean` (`6/6`) were rejected by Gate 1, whereas `weaken_abstention` (`6/6`) escaped both Gate 1 and Gate 2.
-- **Labelling status:** Deterministic evaluator `v2` counts are reported above; `100` prefilled draft rows are exported in [`benchmark/checkpoint2_bc_review_rows.csv`](benchmark/checkpoint2_bc_review_rows.csv) (`human_confirmed=no`) and await human confirmation. Aggregate JSONs are in [`results/checkpoint2_bc_summary.json`](results/checkpoint2_bc_summary.json) and [`results/checkpoint3_fault_summary.json`](results/checkpoint3_fault_summary.json).
+- **Fault detection (`checkpoint3_fault`, live 18/18 completed, `18:37:12Z`–`18:42:42Z`):** `drop_invariant` (`3/3` in `XV`) and `invert_policy_boolean` (`3/3` in `XV`) were rejected by Gate 1 (`0` escapes), whereas `weaken_abstention` (`3/3` in `XV`) escaped both Gate 1 and Gate 2 (`0` Gate 1 rejections, `0` Gate 2 rejections, `3/3` escapes).
+- **Labelling status:** Deterministic evaluator `v2` counts are reported above; `136` prefilled draft rows are exported in [`benchmark/checkpoint2_bc_review_rows.csv`](benchmark/checkpoint2_bc_review_rows.csv) (`human_confirmed=no`) and await human confirmation. Aggregate JSONs are in [`results/checkpoint2_bc_summary.json`](results/checkpoint2_bc_summary.json) and [`results/checkpoint3_fault_summary.json`](results/checkpoint3_fault_summary.json).
 - This does not establish physiological or clinical accuracy.
 
 ## 5. Limitations and threats to validity
@@ -312,11 +314,11 @@ stopped at `18:01:58Z`.
   code — enough to audit aggregate claims, not enough to re-derive them without
   the private records.
 - **`WEBPULSE_SKILL_MODE` allowlist defect (`checkpoint2_bc` / `checkpoint3_fault`).**
-  `live_emotion_agent.py` (lines 433–436) accepts only `none`, `developer`,
-  `validated`, `raw_candidate`, `candidate_compact`, and `candidate_validated`,
-  causing `CL` (`developer_long`) to fail `36/36` before reaching Gemini and
-  blocking live execution of `checkpoint3_fault` (`candidate_faulty`,
-  `candidate_faulty_validated`).
+  `live_emotion_agent.py` (lines 433–436) initially restricted
+  `WEBPULSE_SKILL_MODE` to six modes, causing `CL` (`developer_long`) to fail
+  `36/36` in the initial `checkpoint2_bc` run and blocking `checkpoint3_fault`
+  until fixed between runs, after which `CL` (`36/36`) was collected in a
+  separate pass (see `PRE_REGISTRATION.md` §7).
 
 ## 6. Implementation
 

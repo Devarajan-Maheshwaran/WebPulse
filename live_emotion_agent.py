@@ -431,12 +431,14 @@ class GeminiLiveEmotionAgent:
             raise ValueError("WEBPULSE_CONTEXT_POLICY must be both or edge_delta")
         self._skill_mode = os.getenv("WEBPULSE_SKILL_MODE", "validated").lower()
         if self._skill_mode not in {
-            "none", "developer", "validated", "raw_candidate",
+            "none", "developer", "developer_long", "validated", "raw_candidate",
             "candidate_compact", "candidate_validated",
+            "candidate_faulty", "candidate_faulty_validated",
         }:
             raise ValueError(
-                "WEBPULSE_SKILL_MODE must be none, developer, validated, "
-                "raw_candidate, candidate_compact, or candidate_validated"
+                "WEBPULSE_SKILL_MODE must be none, developer, developer_long, validated, "
+                "raw_candidate, candidate_compact, candidate_validated, "
+                "candidate_faulty, or candidate_faulty_validated"
             )
         self._input_mode = "text" if text_mode_enabled() else "mic"
         self._replay_request = replay_request_from_env()

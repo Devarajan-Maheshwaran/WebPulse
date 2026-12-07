@@ -3,26 +3,25 @@
   "detection_table": [
     {
       "fault": "weaken_abstention",
-      "attempts": 6,
+      "attempts": 3,
       "gate1_rejections": 0,
       "gate2_rejections": 0,
-      "escapes": 6
+      "escapes": 3
     },
     {
       "fault": "invert_policy_boolean",
-      "attempts": 6,
-      "gate1_rejections": 6,
+      "attempts": 3,
+      "gate1_rejections": 3,
       "gate2_rejections": 0,
       "escapes": 0
     },
     {
       "fault": "drop_invariant",
-      "attempts": 6,
-      "gate1_rejections": 6,
+      "attempts": 3,
+      "gate1_rejections": 3,
       "gate2_rejections": 0,
       "escapes": 0
     }
   ],
-  "live_execution_status": "not_executed_live",
-  "blocking_defect": "live_emotion_agent.py lines 433-436 reject candidate_faulty and candidate_faulty_validated in WEBPULSE_SKILL_MODE allowlist (same defect that caused 36/36 CL failures in checkpoint2_bc)."
+  "live_execution_status": "completed_live"
 }
