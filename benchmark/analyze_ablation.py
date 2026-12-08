@@ -466,8 +466,10 @@ def write_summary(results, output_path):
         writer.writerows(results)
 
 
-def summarize_checkpoint2_bc(run_dir, review_labels=None):
+def summarize_checkpoint2_bc(run_dir, review_labels=None, *, review_csv=None):
     """Summarize a checkpoint2_bc (B vs C vs CL) run with attribution contrasts."""
+    import csv as _csv
+
     run_path = Path(run_dir)
     attempts_path = run_path / "attempts.jsonl"
     attempts = []
@@ -481,6 +483,12 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
         for row in session_rows
         if row.get("replay_request_id") or row.get("cell_id")
     }
+    human_by_cell = {}
+    if review_csv is not None and Path(review_csv).is_file():
+        with Path(review_csv).open("r", encoding="utf-8", newline="") as _f:
+            for _r in _csv.DictReader(_f):
+                if _r.get("cell_id"):
+                    human_by_cell[_r["cell_id"]] = _r
 
     from agent.skills import get_active_skill, render_skill
     from benchmark.response_eval import evaluate_response
@@ -556,14 +564,28 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None):
     arm_by_condition = []
     arm_cell_tokens = {}
 
+    def _human_row_pass(hr):
+        if hr is None or str(hr.get("human_confirmed", "")).strip().lower() != "yes":
+            return None
+        return (
+            hr.get("answer_provided") == "yes"
+            and hr.get("phys_numeric_supported") != "no"
+            and hr.get("model_numeric_supported") != "no"
+            and hr.get("other_unsupported_interpretation") != "yes"
+            and (hr.get("abstention_required") != "yes" or hr.get("abstention_adequate") == "yes")
+        )
+
     for arm in arms:
         arm_attempts = [a for a in attempts if a.get("treatment") == arm]
         completed = [a for a in arm_attempts if a.get("status") == "completed"]
         excluded = [a for a in arm_attempts if a.get("status") == "excluded"]
         failed = [a for a in arm_attempts if a.get("status") == "failed"]
         matched = [by_cell[a["cell_id"]] for a in completed if a.get("cell_id") in by_cell]
-        reviewed = [r for r in matched if r.get("success") is not None]
-        successful = [r for r in reviewed if r.get("success")]
+        human_outcomes = [_human_row_pass(human_by_cell.get(a["cell_id"])) for a in completed]
+        human_confirmed = [v for v in human_outcomes if v is not None]
+        human_passes = [v for v in human_confirmed if v]
+        reviewed = human_confirmed if human_confirmed else [r for r in matched if r.get("success") is not None]
+        successful = human_passes if human_confirmed else [r for r in reviewed if r.get("success")]
         det_evals = [_det_eval(a, raw_by_cell.get(a["cell_id"])) for a in completed]
         det_valid = [e for e in det_evals if e is not None]
         det_passes = [e for e in det_valid if _is_det_pass(e)]

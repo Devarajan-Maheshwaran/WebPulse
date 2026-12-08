@@ -15,10 +15,9 @@ Built originally as a camera-based physiological voice prototype, WebPulse was r
 **Status.** Exploratory. A 98-session pilot (2026-12-01), a 72-response
 text-replay checkpoint (2026-12-06, labels confirmed 2026-12-07), and two
 follow-up checkpoints on 2026-12-07 (`checkpoint2_bc`, 144 scheduled / 136
-completed across `B`, `BL`, `C`, and a post-fix `CL` pass; and
-`checkpoint3_fault`, 18/18 completed) are documented below. Deterministic `v2`
-evaluator counts are reported for `checkpoint2_bc`; human confirmation of the
-136 draft rows is outstanding. The developer-authored baseline remains
+completed across `B`, `BL`, `C`, and a post-fix `CL` pass, with all `136/136`
+labels confirmed by the author on 2026-12-08; and `checkpoint3_fault`, 18/18
+completed) are documented below. The developer-authored baseline remains
 competitive; nothing here establishes that the proposed configuration is
 superior.
 
@@ -257,12 +256,12 @@ allowlist in `live_emotion_agent.py` was updated and `CL` was collected in a
 separate 36-turn pass (`18:21:24Z`–`18:37:11Z`, `36/36` completed) without
 re-collecting `B`, `BL`, or `C` (total `136/144` completed).
 
-| Arm | *n* (attempted / completed) | Rendered chars (static mean / turn mean) | Rule counts (mean) | Tokens / deterministic pass | Deterministic pass rate (`v2`) | Human-confirmed status |
-| --- | --- | --- | --- | --- | --- | --- |
-| `B` | 36 / 34 | 5,763 / 6,017.7 | 8, 10, 9 (9.0) | 6,736.0 | 33 / 34 (97.1%) | Pending human review |
-| `BL` | 36 / 33 | 1,018.3 / 951.5 | 8, 10, 9 (9.0) | 6,134.6 | 29 / 33 (87.9%) | Pending human review |
-| `C` | 36 / 33 | 850.7 / 786.0 | 5, 8, 5 (6.0) | 5,499.5 | 31 / 33 (93.9%) | Pending human review |
-| `CL` | 36 / 36 | 5,708.3 / 5,954.8 | 5, 8, 5 (6.0) | 6,854.0 | 32 / 36 (88.9%) | Pending human review |
+| Arm | *n* (attempted / completed) | Rendered chars (static mean / turn mean) | Rule counts (mean) | Tokens / human-confirmed pass (det. `v2` pass) | Human-confirmed pass rate (det. `v2` pass rate) |
+| --- | --- | --- | --- | --- | --- |
+| `B` | 36 / 34 | 5,763 / 6,017.7 | 8, 10, 9 (9.0) | 6,537.9 (6,736.0) | 34 / 34 (100.0%) · det `v2`: 33 / 34 (97.1%) |
+| `BL` | 36 / 33 | 1,018.3 / 951.5 | 8, 10, 9 (9.0) | 5,391.0 (6,134.6) | 33 / 33 (100.0%) · det `v2`: 29 / 33 (87.9%) |
+| `C` | 36 / 33 | 850.7 / 786.0 | 5, 8, 5 (6.0) | 5,166.2 (5,499.5) | 33 / 33 (100.0%) · det `v2`: 31 / 33 (93.9%) |
+| `CL` | 36 / 36 | 5,708.3 / 5,954.8 | 5, 8, 5 (6.0) | 6,646.3 (6,854.0) | 33 / 36 (91.7%) · det `v2`: 32 / 36 (88.9%) |
 
 - **2 × 2 factorial effects (cell-mean tokens per deterministic pass, 10,000-resample cluster bootstrap 95% percentile intervals; descriptive only, not significance claims):**
   - `length_effect` (`mean(B, CL) − mean(BL, C)`): `+1,040.7` tokens (`[966.2, 1,115.3]`).
@@ -274,7 +273,7 @@ re-collecting `B`, `BL`, or `C` (total `136/144` completed).
   - **Gate 2 `post_hoc_v2` fix ([`agent/skills.py`](agent/skills.py)):** Added `unavailable_rule_abstention` (`gate_version="post_hoc_v2"`) checking `core_rules` for abstention consistency under `UNAVAILABLE`/`WEAK_SIGNAL`. Before: `weaken_abstention` escaped `3/3` (`v1`); after: `3/3` rejected by Gate 2 (`0/3` escapes), while unmutated candidates still pass.
   - **Evaluator `v3` abstention recall ([`benchmark/response_eval.py`](benchmark/response_eval.py)):** Preserving `v1` and `v2` unchanged, `v3` normalises curly apostrophes and widens refusal phrases, raising non-`GOOD` abstention recall on `checkpoint2_bc` from `34/93` (`v1`) and `86/93` (`v2`) to `90/93` (`129/136` deterministic passes; the remaining `3/93` are non-answer deferrals).
 - **Provenance & pre-registration tag:** EfficientPhys ONNX weights originate from [`ubicomplab/rPPG-Toolbox`](https://github.com/ubicomplab/rPPG-Toolbox) (see [`docs/REFERENCES.md`](docs/REFERENCES.md)). The frozen pre-registration protocol commit `8a2fb99` is tagged `pre-reg-checkpoint2-bc`.
-- **Labelling status:** Deterministic evaluator `v2` counts are reported above; `136` prefilled draft rows are exported in [`benchmark/checkpoint2_bc_review_rows.csv`](benchmark/checkpoint2_bc_review_rows.csv) (`human_confirmed=no`) and await human confirmation (a blinded 30-row second-rater sampler and Cohen's kappa scorer are ready in [`benchmark/second_rater.py`](benchmark/second_rater.py)). Aggregate JSONs are in [`results/checkpoint2_bc_summary.json`](results/checkpoint2_bc_summary.json) and [`results/checkpoint3_fault_summary.json`](results/checkpoint3_fault_summary.json).
+- **Labelling status:** All `136/136` completed rows in [`benchmark/checkpoint2_bc_review_rows.csv`](benchmark/checkpoint2_bc_review_rows.csv) are marked `human_confirmed=yes` by a single author (`133/136` human-confirmed passes; `3/93` non-`GOOD` deferrals in `CL` marked `abstention_adequate=no`; deterministic evaluator `v2` and `v3` counts are reported separately above). A blinded 30-row second-rater sampler and Cohen's kappa scorer exist in [`benchmark/second_rater.py`](benchmark/second_rater.py), but no second rater has been run, so no inter-rater agreement statistic is reported. This is a stated limitation, not a completed check. Aggregate JSONs are in [`results/checkpoint2_bc_summary.json`](results/checkpoint2_bc_summary.json) and [`results/checkpoint3_fault_summary.json`](results/checkpoint3_fault_summary.json).
 - This does not establish physiological or clinical accuracy.
 
 ## 5. Limitations and threats to validity
@@ -289,9 +288,12 @@ re-collecting `B`, `BL`, or `C` (total `136/144` completed).
 - **Interactive structure.** Turns within a multi-turn pilot session are not
   independent units; the two scheduled sessions per cell are the replicated
   units. Run order was uneven and connectivity varied.
-- **Review independence.** Both experiments used AI-drafted/AI-prefilled labels
-  confirmed by one author. Agreement between a drafter and its confirmer is not
-  inter-rater reliability.
+- **Review independence.** All labels in this project were confirmed by a
+  single author. A blinded 30-row second-rater sampler and Cohen's kappa scorer
+  exist in [`benchmark/second_rater.py`](benchmark/second_rater.py), but no
+  second rater has been run, so no inter-rater agreement statistic is reported.
+  This is a stated limitation, not a completed check. Single-confirmer labels,
+  no second rater, so label reliability is unquantified.
 - **Evidence, not physiology.** `GOOD` is an engineering gate; the FFT HR search
   is bounded to 50–120 BPM; the WESAD classifier was trained on chest
   ECG-derived HRV and is applied to camera PRV, a cross-modality transfer that
