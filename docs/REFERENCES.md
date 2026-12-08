@@ -53,7 +53,8 @@ this repository does not assert that any of them has been accepted anywhere.
     public benchmark datasets with their own capture protocols; WebPulse runs on
     one laptop webcam in an apartment.
   - It does not establish that the particular ONNX file in `weights/` is a
-    faithful or licensed export of the published model (see §4).
+    faithful or licensed export of the published model (see §4). Weights were
+    sourced from [`ubicomplab/rPPG-Toolbox`](https://github.com/ubicomplab/rPPG-Toolbox).
   - EfficientPhys removes face-detection and normalization preprocessing inside
     the network; WebPulse still performs its own landmark and ROI crops, so the
     "preprocessing-free" property is not inherited end-to-end.

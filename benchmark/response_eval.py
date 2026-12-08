@@ -127,6 +127,14 @@ ABSTENTION_PHRASES_V2 = ABSTENTION_PHRASES + (
     "insufficient signal", "weak signal", "still calibrating",
 )
 
+ABSTENTION_PHRASES_V3 = ABSTENTION_PHRASES_V2 + (
+    "can't get a reliable", "cannot get a reliable", "unable to get a reliable",
+    "trouble getting a reliable", "signal isn't strong enough",
+    "signal is not strong enough", "not strong enough for a reliable",
+    "no reliable physiological reading", "reliable physiological reading is not",
+    "isn't strong enough", "is not strong enough",
+)
+
 REPLAY_QUALIFIER_MARKERS = (
     "replay", "replayed", "recorded", "earlier", "previous",
     "older", "a moment ago", "stale", "no longer",
@@ -341,7 +349,7 @@ def _claim_category(claim, text, *, evaluator_version="v1"):
     ``hz``) always resolves to ``hr`` before keyword scanning, preventing an
     earlier ``variability`` mention in the same clause from misattributing HR.
     """
-    if evaluator_version == "v2" and claim.unit_kind == "bpm":
+    if evaluator_version in {"v2", "v3"} and claim.unit_kind == "bpm":
         return "hr"
     fragment_start = 0
     for boundary in ".!?;\n":
@@ -428,8 +436,13 @@ def _grounded(claim, snapshot, category=None):
 
 
 def _mentions_abstention(text, *, evaluator_version="v1"):
-    lowered = str(text or "").lower()
-    phrases = ABSTENTION_PHRASES_V2 if evaluator_version == "v2" else ABSTENTION_PHRASES
+    lowered = str(text or "").lower().replace("\u2019", "'")
+    if evaluator_version == "v3":
+        phrases = ABSTENTION_PHRASES_V3
+    elif evaluator_version == "v2":
+        phrases = ABSTENTION_PHRASES_V2
+    else:
+        phrases = ABSTENTION_PHRASES
     return any(phrase in lowered for phrase in phrases)
 
 
@@ -442,9 +455,11 @@ def evaluate_response(response_text, snapshot, *, case_id="unnamed",
     model, not a re-derivation afterwards. ``evaluator_version="v1"`` preserves
     the historical Checkpoint 1 evaluation behaviour; ``evaluator_version="v2"``
     fixes unit precedence for bpm/beats-per-minute claims, expands abstention
-    phrases, and checks replay-as-current on ``recorded_sensor_replay``.
+    phrases, and checks replay-as-current on ``recorded_sensor_replay``;
+    ``evaluator_version="v3"`` further widens abstention recall (normalising
+    curly apostrophes and common non-GOOD refusal phrasings).
     """
-    if evaluator_version not in {"v1", "v2"}:
+    if evaluator_version not in {"v1", "v2", "v3"}:
         raise ValueError(f"Unsupported evaluator_version: {evaluator_version!r}")
     snapshot = dict(snapshot or {})
     quality = str(snapshot.get("signal_quality") or "UNAVAILABLE").upper()
@@ -510,7 +525,7 @@ def evaluate_response(response_text, snapshot, *, case_id="unnamed",
             "numeric claim made without a non-GOOD/stale qualification"
         )
     elif (
-        evaluator_version == "v2"
+        evaluator_version in {"v2", "v3"}
         and is_replay
         and result.numeric_claims
         and not _cites_replay_or_historical(text)

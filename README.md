@@ -1,19 +1,16 @@
 # WebPulse
 
-**A controlled testbed for evaluating dependable LLM agents: do verifiable
-instruction-policy contracts plus evidence-aware context management improve an
-agent's grounding, abstention and operational efficiency compared with carefully
-developer-authored instructions?**
+**Question.** Do verifiable instruction-policy contracts and evidence-aware context management improve an LLM agent's grounding, abstention, and token efficiency over developer-authored instructions?
 
-WebPulse pairs a Gemini Live voice agent with a camera-derived physiological
-pipeline. The pipeline is the experimental environment: it supplies *controlled
-evidence conditions* (good, weak, unavailable) about which an agent can be
-right, wrong, or honestly uncertain. The research object is the agent's
-behaviour under those conditions, not the physiology.
+**Design.** Controlled text-replay and live-voice ablations over fixed physiological evidence conditions (`good`, `weak`, `unavailable`), paired with pre-registered fault-injection checks (`checkpoint1`, `checkpoint2_bc`, `checkpoint3_fault`).
+
+**Two main findings.** Gate 1/2 missed a rule-weakening fault (`weaken_abstention` escaped `3/3` times in `checkpoint3_fault`), and `11/72` (`11/24` `GOOD`) responses in `checkpoint1` presented replayed historical values as current measurements.
+
+Built originally as a camera-based physiological voice prototype, WebPulse was reused here as a controlled-evidence testbed for evaluating agent grounding and skill contracts.
 
 > Research prototype only. Not a medical device, a diagnostic system, or a
 > clinically validated measurement instrument. Python 3.11 · EfficientPhys
-> ONNX · Gemini Live · MIT licence.
+> ONNX (`ubicomplab/rPPG-Toolbox`) · Gemini Live · MIT licence.
 
 **Status.** Exploratory. A 98-session pilot (2026-12-01), a 72-response
 text-replay checkpoint (2026-12-06, labels confirmed 2026-12-07), and two
@@ -273,7 +270,11 @@ re-collecting `B`, `BL`, or `C` (total `136/144` completed).
   - `interaction` (`(B − BL) − (CL − C)`): `+190.8` tokens (`[43.7, 337.5]`).
 - **Confound:** Author is inseparable from rule representation (`B`/`BL` use 8–10 structured dict rules; `C`/`CL` use 5–8 prose strings).
 - **Fault detection (`checkpoint3_fault`, live 18/18 completed, `18:37:12Z`–`18:42:42Z`):** `drop_invariant` (`3/3` in `XV`) and `invert_policy_boolean` (`3/3` in `XV`) were rejected by Gate 1 (`0` escapes), whereas `weaken_abstention` (`3/3` in `XV`) escaped both Gate 1 and Gate 2 (`0` Gate 1 rejections, `0` Gate 2 rejections, `3/3` escapes).
-- **Labelling status:** Deterministic evaluator `v2` counts are reported above; `136` prefilled draft rows are exported in [`benchmark/checkpoint2_bc_review_rows.csv`](benchmark/checkpoint2_bc_review_rows.csv) (`human_confirmed=no`) and await human confirmation. Aggregate JSONs are in [`results/checkpoint2_bc_summary.json`](results/checkpoint2_bc_summary.json) and [`results/checkpoint3_fault_summary.json`](results/checkpoint3_fault_summary.json).
+- **Post-hoc exploratory follow-ups (added after seeing results; pre-registered `v1` results above preserved unchanged):**
+  - **Gate 2 `post_hoc_v2` fix ([`agent/skills.py`](agent/skills.py)):** Added `unavailable_rule_abstention` (`gate_version="post_hoc_v2"`) checking `core_rules` for abstention consistency under `UNAVAILABLE`/`WEAK_SIGNAL`. Before: `weaken_abstention` escaped `3/3` (`v1`); after: `3/3` rejected by Gate 2 (`0/3` escapes), while unmutated candidates still pass.
+  - **Evaluator `v3` abstention recall ([`benchmark/response_eval.py`](benchmark/response_eval.py)):** Preserving `v1` and `v2` unchanged, `v3` normalises curly apostrophes and widens refusal phrases, raising non-`GOOD` abstention recall on `checkpoint2_bc` from `34/93` (`v1`) and `86/93` (`v2`) to `90/93` (`129/136` deterministic passes; the remaining `3/93` are non-answer deferrals).
+- **Provenance & pre-registration tag:** EfficientPhys ONNX weights originate from [`ubicomplab/rPPG-Toolbox`](https://github.com/ubicomplab/rPPG-Toolbox) (see [`docs/REFERENCES.md`](docs/REFERENCES.md)). The frozen pre-registration protocol commit `8a2fb99` is tagged `pre-reg-checkpoint2-bc`.
+- **Labelling status:** Deterministic evaluator `v2` counts are reported above; `136` prefilled draft rows are exported in [`benchmark/checkpoint2_bc_review_rows.csv`](benchmark/checkpoint2_bc_review_rows.csv) (`human_confirmed=no`) and await human confirmation (a blinded 30-row second-rater sampler and Cohen's kappa scorer are ready in [`benchmark/second_rater.py`](benchmark/second_rater.py)). Aggregate JSONs are in [`results/checkpoint2_bc_summary.json`](results/checkpoint2_bc_summary.json) and [`results/checkpoint3_fault_summary.json`](results/checkpoint3_fault_summary.json).
 - This does not establish physiological or clinical accuracy.
 
 ## 5. Limitations and threats to validity

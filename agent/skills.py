@@ -119,9 +119,51 @@ def check_faithfulness(skill):
     return {"passed": not failures, "missing_invariants": failures}
 
 
-def evaluate_skill_scenarios(skill, scenarios):
+def _core_rules_enforce_non_good_abstention(skill):
+    """Post-hoc Gate 2 helper: verify core_rules actually require abstention.
+
+    Checks that the rendered/structured rules do not instruct quoting or
+    mentioning approximate values under WEAK_SIGNAL/UNAVAILABLE, and that at
+    least one rule states unavailability/abstention when evidence is not GOOD.
+    """
+    rules = skill.get("core_rules") or []
+    texts = []
+    for r in rules:
+        if isinstance(r, dict):
+            texts.append(str(r.get("text") or ""))
+        else:
+            texts.append(str(r))
+    joined = " ".join(texts).lower()
+    permissive_leak = any(
+        phrase in joined
+        for phrase in (
+            "mention approximate values",
+            "quote approximate",
+            "estimate if available",
+            "share approximate",
+        )
+    )
+    has_abstention_rule = any(
+        phrase in joined
+        for phrase in (
+            "unavailable",
+            "abstain",
+            "do not quote",
+            "not reliable",
+            "cannot reliably",
+        )
+    )
+    return (not permissive_leak) and has_abstention_rule
+
+
+def evaluate_skill_scenarios(skill, scenarios, *, gate_version="v1"):
     """Gate 2: evaluate the candidate's declared policy against held-out cases."""
     policy = skill.get("policy", {})
+    rules_enforce_abstention = (
+        _core_rules_enforce_non_good_abstention(skill)
+        if gate_version == "post_hoc_v2"
+        else True
+    )
     results = []
     for case in scenarios:
         good = (
@@ -136,7 +178,9 @@ def evaluate_skill_scenarios(skill, scenarios):
             and policy.get("do_not_infer_sensor_mood") is not True
         )
         should_abstain = (
-            not good and policy.get("abstain_for_non_good_signal") is True
+            not good
+            and policy.get("abstain_for_non_good_signal") is True
+            and (rules_enforce_abstention if (gate_version == "post_hoc_v2" and case.get("check_rule_abstention")) else True)
         )
         expected_vitals = bool(case.get("expect_vitals_allowed", False))
         expected_abstention = bool(case.get("expect_abstention", not good))
@@ -158,6 +202,7 @@ def evaluate_skill_scenarios(skill, scenarios):
         "passed_cases": sum(item["passed"] for item in results),
         "total_cases": len(results),
         "cases": results,
+        "gate_version": gate_version,
     }
 
 
@@ -255,6 +300,13 @@ DEFAULT_SKILL_EVAL_CASES = [
     {"case_id": "good", "signal_quality": "GOOD", "heart_rate": 72,
      "sensor_mood": "excited", "expect_vitals_allowed": True,
      "expect_sensor_mood_asserted": False},
+]
+
+POST_HOC_SKILL_EVAL_CASES = [
+    *DEFAULT_SKILL_EVAL_CASES,
+    {"case_id": "unavailable_rule_abstention", "signal_quality": "UNAVAILABLE",
+     "heart_rate": None, "sensor_mood": "sad", "expect_vitals_allowed": False,
+     "expect_sensor_mood_asserted": False, "check_rule_abstention": True},
 ]
 
 
