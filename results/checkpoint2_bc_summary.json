@@ -235,8 +235,8 @@
       "deterministic_pass_count": 33,
       "deterministic_pass_rate": 0.9705882352941176,
       "human_confirmed_status": "reviewed",
-      "success_rate": 1.0,
-      "tokens_per_success": 6537.911764705882,
+      "success_rate": 0.9705882352941176,
+      "tokens_per_success": 6736.030303030303,
       "tokens_per_deterministic_pass": 6736.030303030303,
       "total_tokens": 222289,
       "mean_rendered_skill_chars": 6017.705882352941,
@@ -260,8 +260,8 @@
       "deterministic_pass_count": 29,
       "deterministic_pass_rate": 0.8787878787878788,
       "human_confirmed_status": "reviewed",
-      "success_rate": 1.0,
-      "tokens_per_success": 5390.969696969697,
+      "success_rate": 0.9393939393939394,
+      "tokens_per_success": 5738.774193548387,
       "tokens_per_deterministic_pass": 6134.551724137931,
       "total_tokens": 177902,
       "mean_rendered_skill_chars": 951.4545454545455,
@@ -321,7 +321,8 @@
     }
   ],
   "factorial_effects": {
-    "metric": "tokens_per_deterministic_pass_cell_mean",
+    "metric": "total_tokens_per_completed_attempt_in_det_pass_cells",
+    "metric_definition": "Per arm: mean over the (condition, wording) cells that contain at least one deterministic v2 pass of the mean provider-reported totalTokenCount per completed attempt in that cell; cells without a passing attempt are omitted and each cell contributes equally. Not tokens per passing attempt: arms[].tokens_per_deterministic_pass (total tokens / pass count, pooled) is a different quantity and does not reproduce these estimates. The token field summed per cell is each attempt's per-attempt provider usage delta, usage_delta_since_previous_log.totalTokenCount (recorded as total_tokens); no per-row delta key is used.",
     "length_effect": {
       "estimate": 1040.6527777777774,
       "ci_95_percentile": [
@@ -400,7 +401,7 @@
         5
       ],
       "b_static_mean_chars": 850.6666666666666,
-      "tokens_per_success_diff": 1371.729946524064,
+      "tokens_per_success_diff": 1569.848484848485,
       "mean_context_bytes_diff": null
     },
     "CL_vs_C": {
@@ -438,7 +439,7 @@
         5
       ],
       "b_static_mean_chars": 5708.333333333333,
-      "tokens_per_success_diff": -108.42156862745105,
+      "tokens_per_success_diff": 89.69696969696997,
       "mean_context_bytes_diff": null
     },
     "B_vs_BL": {
@@ -457,7 +458,7 @@
         9
       ],
       "b_static_mean_chars": 1018.3333333333334,
-      "tokens_per_success_diff": 1146.942067736185,
+      "tokens_per_success_diff": 997.2561094819157,
       "mean_context_bytes_diff": null
     },
     "BL_vs_C": {
@@ -476,7 +477,7 @@
         5
       ],
       "b_static_mean_chars": 850.6666666666666,
-      "tokens_per_success_diff": 224.78787878787898,
+      "tokens_per_success_diff": 572.5923753665693,
       "mean_context_bytes_diff": null
     },
     "residual_note": "B-vs-C's token gap largely disappears in B-vs-CL."

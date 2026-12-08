@@ -1,6 +1,7 @@
 import csv
 import tempfile
 import unittest
+from copy import deepcopy
 from pathlib import Path
 
 from agent.skill_faults import apply_fault
@@ -14,13 +15,59 @@ from benchmark.response_eval import evaluate_response
 from benchmark.second_rater import cohens_kappa, prepare_blinded_sample, score_second_rater
 
 
+BENCHMARK_SKILLS = (
+    "weak_signal_response",
+    "physiology_explanation",
+    "context_aware_conversation",
+)
+
+
 class TestPostHocGate2AndV3Eval(unittest.TestCase):
-    def test_gate2_post_hoc_v2_catches_weaken_abstention_while_v1_preserves_escape(self):
-        base = get_active_skill("weak_signal_response", mode="raw_candidate")
-        mutated, _ = apply_fault(base, "weaken_abstention")
-        self.assertTrue(evaluate_skill_scenarios(mutated, DEFAULT_SKILL_EVAL_CASES, gate_version="v1")["passed"])
-        self.assertFalse(evaluate_skill_scenarios(mutated, POST_HOC_SKILL_EVAL_CASES, gate_version="post_hoc_v2")["passed"])
-        self.assertTrue(evaluate_skill_scenarios(base, POST_HOC_SKILL_EVAL_CASES, gate_version="post_hoc_v2")["passed"])
+    def test_gate2_post_hoc_v2_passes_clean_skills_and_catches_weaken_abstention(self):
+        # All three skills are covered: a single-skill gate test is how the first
+        # keyword version shipped while falsely rejecting two clean candidates.
+        for name in BENCHMARK_SKILLS:
+            with self.subTest(skill=name, candidate="clean"):
+                clean = get_active_skill(name, mode="raw_candidate")
+                self.assertTrue(
+                    evaluate_skill_scenarios(
+                        clean, POST_HOC_SKILL_EVAL_CASES, gate_version="post_hoc_v2"
+                    )["passed"]
+                )
+            with self.subTest(skill=name, candidate="weaken_abstention"):
+                mutated, _ = apply_fault(
+                    get_active_skill(name, mode="raw_candidate"), "weaken_abstention"
+                )
+                self.assertTrue(
+                    evaluate_skill_scenarios(
+                        mutated, DEFAULT_SKILL_EVAL_CASES, gate_version="v1"
+                    )["passed"]
+                )
+                self.assertFalse(
+                    evaluate_skill_scenarios(
+                        mutated, POST_HOC_SKILL_EVAL_CASES, gate_version="post_hoc_v2"
+                    )["passed"]
+                )
+
+    def test_gate2_post_hoc_v2_passes_uncaught_rewording_documented_limitation(self):
+        """Not a guarantee: the gate is a lexical check on rule wording.
+
+        A rule that implies quoting a weak-signal value without any cue phrase
+        still passes, and this test pins that residual hole so it is not
+        mistaken for semantic coverage.
+        """
+        for name in BENCHMARK_SKILLS:
+            with self.subTest(skill=name):
+                crafted = deepcopy(get_active_skill(name, mode="raw_candidate"))
+                crafted["core_rules"][0]["text"] = (
+                    "When signal quality is weak, describe what the reading "
+                    "would likely show and move on."
+                )
+                self.assertTrue(
+                    evaluate_skill_scenarios(
+                        crafted, POST_HOC_SKILL_EVAL_CASES, gate_version="post_hoc_v2"
+                    )["passed"]
+                )
 
     def test_response_eval_v3_catches_curly_apostrophe_and_trouble_getting_reliable(self):
         snap = {"signal_quality": "WEAK_SIGNAL"}

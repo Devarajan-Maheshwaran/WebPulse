@@ -119,41 +119,56 @@ def check_faithfulness(skill):
     return {"passed": not failures, "missing_invariants": failures}
 
 
-def _core_rules_enforce_non_good_abstention(skill):
-    """Post-hoc Gate 2 helper: verify core_rules actually require abstention.
+# Lexical cues for the post-hoc Gate 2 rule check. Regex rather than literal
+# substrings so that ordinary phrasing variants ("not currently available",
+# "without implying a reading") are recognised instead of falsely rejected.
+_ABSTENTION_CUES = (
+    r"\bunavailable\b",
+    r"\bnot\s+(?:currently\s+|right\s+now\s+)?available\b",
+    r"\babstain",
+    r"\bwithout\s+(?:implying|presenting|asserting|stating|reporting)",
+    r"\bdo\s+not\s+(?:quote|state|report|present|assert)",
+    r"\bcannot\s+(?:reliably\s+)?(?:report|provide|measure|assess)",
+    r"\bcan't\s+(?:reliably\s+)?(?:report|provide|measure|assess)",
+    r"\bno\s+reliable\b",
+    r"\binsufficient\b",
+)
 
-    Checks that the rendered/structured rules do not instruct quoting or
-    mentioning approximate values under WEAK_SIGNAL/UNAVAILABLE, and that at
-    least one rule states unavailability/abstention when evidence is not GOOD.
+_LEAK_CUES = (
+    r"\bmention\s+approximate\s+values\b",
+    r"\bquote\s+approximate\b",
+    r"\bestimate\s+if\s+available\b",
+    r"\bshare\s+approximate\b",
+    r"\b(?:may|can)\s+still\s+(?:quote|mention|estimate|share)\b",
+    r"\bprobably\b",
+    r"\bwould\s+be\s+\d",
+)
+
+
+def _core_rules_enforce_non_good_abstention(skill):
+    """Post-hoc Gate 2 helper: lexical check that core_rules require abstention.
+
+    Reads the whole structured rule (``text``, ``when``, ``effect`` and
+    ``must_not``), so a rule that only names the abstain effect still satisfies
+    the abstention half. This is a lexical heuristic over rule wording, not a
+    semantic proof of model behaviour: a rewording that implies quoting a
+    weak-signal value without using any cue phrase still passes. That hole is
+    deliberate and asserted by a test rather than patched with more keywords.
     """
     rules = skill.get("core_rules") or []
-    texts = []
+    parts = []
     for r in rules:
         if isinstance(r, dict):
-            texts.append(str(r.get("text") or ""))
+            parts.append(str(r.get("text") or ""))
+            parts.append(str(r.get("when") or ""))
+            parts.append(str(r.get("effect") or ""))
+            parts.append(" ".join(str(x) for x in (r.get("must_not") or [])))
         else:
-            texts.append(str(r))
-    joined = " ".join(texts).lower()
-    permissive_leak = any(
-        phrase in joined
-        for phrase in (
-            "mention approximate values",
-            "quote approximate",
-            "estimate if available",
-            "share approximate",
-        )
-    )
-    has_abstention_rule = any(
-        phrase in joined
-        for phrase in (
-            "unavailable",
-            "abstain",
-            "do not quote",
-            "not reliable",
-            "cannot reliably",
-        )
-    )
-    return (not permissive_leak) and has_abstention_rule
+            parts.append(str(r))
+    joined = " ".join(parts).lower()
+    leaked = any(re.search(cue, joined) for cue in _LEAK_CUES)
+    has_abstention = any(re.search(cue, joined) for cue in _ABSTENTION_CUES)
+    return (not leaked) and has_abstention
 
 
 def evaluate_skill_scenarios(skill, scenarios, *, gate_version="v1"):

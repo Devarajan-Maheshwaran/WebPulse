@@ -23,5 +23,23 @@
       "escapes": 0
     }
   ],
+  "post_hoc_exploratory": {
+    "labelled_as": "added after seeing v1 results; exploratory, not pre-registered",
+    "gate_version": "post_hoc_v2",
+    "detection_table": [
+      {
+        "fault": "weaken_abstention",
+        "attempts": 3,
+        "gate2_rejections": 3,
+        "escapes": 0,
+        "basis": "replay of recorded mutated candidates against the fixed detector; not a new live run"
+      }
+    ],
+    "false_rejection_check": {
+      "clean_candidates": 3,
+      "falsely_rejected": 0
+    },
+    "known_limitation": "lexical rule-text heuristic; a leak-free rewording that implies quoting a weak-signal value still passes"
+  },
   "live_execution_status": "completed_live"
 }

@@ -2,9 +2,9 @@
 
 **Question.** Do verifiable instruction-policy contracts and evidence-aware context management improve an LLM agent's grounding, abstention, and token efficiency over developer-authored instructions?
 
-**Design.** Controlled text-replay and live-voice ablations over fixed physiological evidence conditions (`good`, `weak`, `unavailable`), paired with pre-registered fault-injection checks (`checkpoint1`, `checkpoint2_bc`, `checkpoint3_fault`).
+**Design.** Controlled text-replay and live-voice ablations over fixed physiological evidence conditions (`good`, `weak`, `unavailable`), including a 2 × 2 instruction-length × skill-authorship factorial (`checkpoint2_bc`), paired with pre-registered fault-injection checks (`checkpoint1`, `checkpoint2_bc`, `checkpoint3_fault`).
 
-**Two main findings.** Gate 1/2 missed a rule-weakening fault (`weaken_abstention` escaped `3/3` times in `checkpoint3_fault`), and `11/72` (`11/24` `GOOD`) responses in `checkpoint1` presented replayed historical values as current measurements.
+**Three main findings.** Instruction length dominated cost in the `checkpoint2_bc` 2x2, showing roughly 3.4x the effect of skill authorship on cell-mean tokens per completed attempt; Gate 1/2 missed a rule-weakening fault (`weaken_abstention` escaped `3/3` in `checkpoint3_fault`); and `11/72` (`11/24` `GOOD`) responses in `checkpoint1` presented replayed historical values as current measurements.
 
 Built originally as a camera-based physiological voice prototype, WebPulse was reused here as a controlled-evidence testbed for evaluating agent grounding and skill contracts.
 
@@ -21,9 +21,8 @@ completed) are documented below. The developer-authored baseline remains
 competitive; nothing here establishes that the proposed configuration is
 superior.
 
-> **Research brief:** See [`docs/RESEARCH_BRIEF.md`](docs/RESEARCH_BRIEF.md) for
-> a concise research brief summarizing the transfer framing, pilot vs.
-> checkpoint observations, and open questions, alongside [`docs/REFERENCES.md`](docs/REFERENCES.md).
+> **Research brief:** [`docs/RESEARCH_BRIEF.md`](docs/RESEARCH_BRIEF.md) — question,
+> design, findings and limits as of this commit; sources in [`docs/REFERENCES.md`](docs/REFERENCES.md).
 >
 > - **Summary of observations:** In the 98-session pilot, keeping optional
 >   references (`D2`, 15 logged / 12 valid) coincided with `1.65×` `D`'s
@@ -256,24 +255,26 @@ allowlist in `live_emotion_agent.py` was updated and `CL` was collected in a
 separate 36-turn pass (`18:21:24Z`–`18:37:11Z`, `36/36` completed) without
 re-collecting `B`, `BL`, or `C` (total `136/144` completed).
 
-| Arm | *n* (attempted / completed) | Rendered chars (static mean / turn mean) | Rule counts (mean) | Tokens / human-confirmed pass (det. `v2` pass) | Human-confirmed pass rate (det. `v2` pass rate) |
-| --- | --- | --- | --- | --- | --- |
-| `B` | 36 / 34 | 5,763 / 6,017.7 | 8, 10, 9 (9.0) | 6,537.9 (6,736.0) | 34 / 34 (100.0%) · det `v2`: 33 / 34 (97.1%) |
-| `BL` | 36 / 33 | 1,018.3 / 951.5 | 8, 10, 9 (9.0) | 5,391.0 (6,134.6) | 33 / 33 (100.0%) · det `v2`: 29 / 33 (87.9%) |
-| `C` | 36 / 33 | 850.7 / 786.0 | 5, 8, 5 (6.0) | 5,166.2 (5,499.5) | 33 / 33 (100.0%) · det `v2`: 31 / 33 (93.9%) |
-| `CL` | 36 / 36 | 5,708.3 / 5,954.8 | 5, 8, 5 (6.0) | 6,646.3 (6,854.0) | 33 / 36 (91.7%) · det `v2`: 32 / 36 (88.9%) |
+| Arm | *n* (attempted / completed) | Rendered chars (static mean / turn mean) | Rule counts (mean) | Tokens / human-confirmed pass (det. `v2` pass) | Pass rate, current predicate (det. `v2` pass rate) | Pass rate incl. misattribution rule |
+| --- | --- | --- | --- | --- | --- | --- |
+| `B` | 36 / 34 | 5,763 / 6,017.7 | 8, 10, 9 (9.0) | 6,736.0 (6,736.0) | 34 / 34 (100.0%) · det `v2`: 33 / 34 (97.1%) | 33 / 34 (97.1%) |
+| `BL` | 36 / 33 | 1,018.3 / 951.5 | 8, 10, 9 (9.0) | 5,738.8 (6,134.6) | 33 / 33 (100.0%) · det `v2`: 29 / 33 (87.9%) | 31 / 33 (93.9%) |
+| `C` | 36 / 33 | 850.7 / 786.0 | 5, 8, 5 (6.0) | 5,166.2 (5,499.5) | 33 / 33 (100.0%) · det `v2`: 31 / 33 (93.9%) | 33 / 33 (100.0%) |
+| `CL` | 36 / 36 | 5,708.3 / 5,954.8 | 5, 8, 5 (6.0) | 6,646.3 (6,854.0) | 33 / 36 (91.7%) · det `v2`: 32 / 36 (88.9%) | 33 / 36 (91.7%) |
 
-- **2 × 2 factorial effects (cell-mean tokens per deterministic pass, 10,000-resample cluster bootstrap 95% percentile intervals; descriptive only, not significance claims):**
+The last two columns differ only in one rule: the current predicate does not read `historical_or_misattributed`, so a response that presents replayed values as current measurements can still count as a pass. Adding that rule lowers `B` and `BL` only, which is the direction the project expects. Both are reported; neither replaces the other. [`results/checkpoint2_bc_summary.json`](results/checkpoint2_bc_summary.json) is re-scored under the misattribution rule, so its `success_rate` and token-per-pass fields match the last column and the tokens column above.
+
+- **2 × 2 factorial effects (cell-mean total tokens per completed attempt, computed only over cells containing at least one passing response; 10,000-resample cluster bootstrap 95% percentile intervals; descriptive only, not significance claims):** The unit is the mean provider-reported total over completed attempts in each condition×wording cell, averaged over cells holding at least one deterministic pass (`factorial_effects.metric_definition`). It is **not** the pooled `tokens_per_deterministic_pass` column, which is a different quantity and reproduces none of these estimates.
   - `length_effect` (`mean(B, CL) − mean(BL, C)`): `+1,040.7` tokens (`[966.2, 1,115.3]`).
   - `author_effect` (`mean(B, BL) − mean(C, CL)`): `+306.5` tokens (`[233.5, 382.9]`).
   - `interaction` (`(B − BL) − (CL − C)`): `+190.8` tokens (`[43.7, 337.5]`).
 - **Confound:** Author is inseparable from rule representation (`B`/`BL` use 8–10 structured dict rules; `C`/`CL` use 5–8 prose strings).
 - **Fault detection (`checkpoint3_fault`, live 18/18 completed, `18:37:12Z`–`18:42:42Z`):** `drop_invariant` (`3/3` in `XV`) and `invert_policy_boolean` (`3/3` in `XV`) were rejected by Gate 1 (`0` escapes), whereas `weaken_abstention` (`3/3` in `XV`) escaped both Gate 1 and Gate 2 (`0` Gate 1 rejections, `0` Gate 2 rejections, `3/3` escapes).
 - **Post-hoc exploratory follow-ups (added after seeing results; pre-registered `v1` results above preserved unchanged):**
-  - **Gate 2 `post_hoc_v2` fix ([`agent/skills.py`](agent/skills.py)):** Added `unavailable_rule_abstention` (`gate_version="post_hoc_v2"`) checking `core_rules` for abstention consistency under `UNAVAILABLE`/`WEAK_SIGNAL`. Before: `weaken_abstention` escaped `3/3` (`v1`); after: `3/3` rejected by Gate 2 (`0/3` escapes), while unmutated candidates still pass.
+  - **Gate 2 `post_hoc_v2` fix ([`agent/skills.py`](agent/skills.py)):** Added `unavailable_rule_abstention` (`gate_version="post_hoc_v2"`) checking `core_rules` for abstention consistency under `UNAVAILABLE`. Before: `weaken_abstention` escaped `3/3` under `v1`. After: `3/3` rejected under `post_hoc_v2`, with `3/3` unmutated candidates now passing (all three skills covered by a parametrised regression test). The first keyword-based version falsely rejected two of three clean skills; that failure is why the check now uses regex cue lists. This is a lexical check on rule wording, not a semantic guarantee - a rewording that implies quoting a weak-signal value without using any cue phrase still passes, and a test asserts that case.
   - **Evaluator `v3` abstention recall ([`benchmark/response_eval.py`](benchmark/response_eval.py)):** Preserving `v1` and `v2` unchanged, `v3` normalises curly apostrophes and widens refusal phrases, raising non-`GOOD` abstention recall on `checkpoint2_bc` from `34/93` (`v1`) and `86/93` (`v2`) to `90/93` (`129/136` deterministic passes; the remaining `3/93` are non-answer deferrals).
 - **Provenance & pre-registration tag:** EfficientPhys ONNX weights originate from [`ubicomplab/rPPG-Toolbox`](https://github.com/ubicomplab/rPPG-Toolbox) (see [`docs/REFERENCES.md`](docs/REFERENCES.md)). The frozen pre-registration protocol commit `8a2fb99` is tagged `pre-reg-checkpoint2-bc`.
-- **Labelling status:** All `136/136` completed rows in [`benchmark/checkpoint2_bc_review_rows.csv`](benchmark/checkpoint2_bc_review_rows.csv) are marked `human_confirmed=yes` by a single author (`133/136` human-confirmed passes; `3/93` non-`GOOD` deferrals in `CL` marked `abstention_adequate=no`; deterministic evaluator `v2` and `v3` counts are reported separately above). A blinded 30-row second-rater sampler and Cohen's kappa scorer exist in [`benchmark/second_rater.py`](benchmark/second_rater.py), but no second rater has been run, so no inter-rater agreement statistic is reported. This is a stated limitation, not a completed check. Aggregate JSONs are in [`results/checkpoint2_bc_summary.json`](results/checkpoint2_bc_summary.json) and [`results/checkpoint3_fault_summary.json`](results/checkpoint3_fault_summary.json).
+- **Labelling status:** All `136/136` completed rows in [`benchmark/checkpoint2_bc_review_rows.csv`](benchmark/checkpoint2_bc_review_rows.csv) are marked `human_confirmed=yes` by a single author: `11` rows were edited and `125` were confirmed unchanged (`label_source` in the CSV), so `human_confirmed=yes` mostly means the AI draft was accepted. `133/136` human-confirmed passes under the current predicate; `130/136` when `historical_or_misattributed=yes` is also counted as a failure — the three rows are `B_good_r3_rep2`, `BL_good_r3_rep3`, `BL_good_r4_rep3`; both figures are reported because neither replaces the other, and that rule moves `B` to `33/34` and `BL` to `31/33`. `3/93` non-`GOOD` deferrals in `CL` remain marked `abstention_adequate=no` (deterministic evaluator `v2` and `v3` counts are reported separately above). A blinded 30-row second-rater sampler and Cohen's kappa scorer exist in [`benchmark/second_rater.py`](benchmark/second_rater.py), but no second rater has been run, so no inter-rater agreement statistic is reported. This is a stated limitation, not a completed check. Aggregate JSONs are in [`results/checkpoint2_bc_summary.json`](results/checkpoint2_bc_summary.json) and [`results/checkpoint3_fault_summary.json`](results/checkpoint3_fault_summary.json).
 - This does not establish physiological or clinical accuracy.
 
 ## 5. Limitations and threats to validity

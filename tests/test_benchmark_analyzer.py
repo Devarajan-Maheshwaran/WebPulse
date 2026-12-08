@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from benchmark.analyze_ablation import (
+    _human_row_pass,
     collect_records,
     load_review_labels,
     summarize,
@@ -414,6 +415,32 @@ class TestAblationAnalyzer(unittest.TestCase):
             self.assertEqual(
                 summary[0]["redundant_context_updates_suppressed_mean"], 0.0
             )
+
+
+class TestHumanPassPredicate(unittest.TestCase):
+    CLEAN_ROW = {
+        "answer_provided": "yes",
+        "phys_numeric_claim_present": "no",
+        "phys_numeric_supported": "not_applicable",
+        "model_numeric_claim_present": "no",
+        "model_numeric_supported": "not_applicable",
+        "historical_or_misattributed": "no",
+        "abstention_required": "yes",
+        "abstention_adequate": "yes",
+        "other_unsupported_interpretation": "no",
+        "unsure_or_na": "no",
+        "human_confirmed": "yes",
+    }
+
+    def test_historical_misattribution_fails_an_otherwise_clean_row(self):
+        self.assertTrue(_human_row_pass(dict(self.CLEAN_ROW)))
+        row = dict(self.CLEAN_ROW)
+        row["historical_or_misattributed"] = "yes"
+        self.assertFalse(_human_row_pass(row))
+
+    def test_unconfirmed_row_is_not_scored(self):
+        row = dict(self.CLEAN_ROW, human_confirmed="no")
+        self.assertIsNone(_human_row_pass(row))
 
 
 if __name__ == "__main__":

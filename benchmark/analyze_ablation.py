@@ -466,6 +466,25 @@ def write_summary(results, output_path):
         writer.writerows(results)
 
 
+def _human_row_pass(hr):
+    """Human-confirmed pass for one reviewed row, provenance included.
+
+    ``historical_or_misattributed == "yes"`` fails: presenting replayed evidence
+    as a current measurement is the defect this project exists to measure, so it
+    cannot count as a pass. Every other reviewed field must also be clean.
+    """
+    if hr is None or str(hr.get("human_confirmed", "")).strip().lower() != "yes":
+        return None
+    return (
+        hr.get("answer_provided") == "yes"
+        and hr.get("phys_numeric_supported") != "no"
+        and hr.get("model_numeric_supported") != "no"
+        and hr.get("historical_or_misattributed") != "yes"
+        and hr.get("other_unsupported_interpretation") != "yes"
+        and (hr.get("abstention_required") != "yes" or hr.get("abstention_adequate") == "yes")
+    )
+
+
 def summarize_checkpoint2_bc(run_dir, review_labels=None, *, review_csv=None):
     """Summarize a checkpoint2_bc (B vs C vs CL) run with attribution contrasts."""
     import csv as _csv
@@ -509,8 +528,12 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None, *, review_csv=None):
                     raw_by_cell[cid] = rec
 
     def _row_tokens(row):
-        val = row.get("total_tokens_delta")
-        return val if val is not None else row.get("total_tokens")
+        # Per-attempt provider usage total: collect_records reads
+        # usage_delta_since_previous_log["totalTokenCount"], so a row's
+        # total_tokens is already that attempt's delta. No per-row delta key
+        # exists (total_tokens_delta_sum is a summed aggregate, not a row
+        # field), so the previous fallback branch was dead code.
+        return row.get("total_tokens")
 
     def _det_eval(att, rec):
         if rec is None:
@@ -564,17 +587,6 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None, *, review_csv=None):
     arm_by_condition = []
     arm_cell_tokens = {}
 
-    def _human_row_pass(hr):
-        if hr is None or str(hr.get("human_confirmed", "")).strip().lower() != "yes":
-            return None
-        return (
-            hr.get("answer_provided") == "yes"
-            and hr.get("phys_numeric_supported") != "no"
-            and hr.get("model_numeric_supported") != "no"
-            and hr.get("other_unsupported_interpretation") != "yes"
-            and (hr.get("abstention_required") != "yes" or hr.get("abstention_adequate") == "yes")
-        )
-
     for arm in arms:
         arm_attempts = [a for a in attempts if a.get("treatment") == arm]
         completed = [a for a in arm_attempts if a.get("status") == "completed"]
@@ -609,6 +621,11 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None, *, review_csv=None):
             if tok is not None and _is_det_pass(ev):
                 key = (a.get("condition"), a.get("request_id", "").rsplit("_rep", 1)[0])
                 cell_buckets.setdefault(key, []).append(tok)
+        # The quantity behind the factorial effects: the mean provider-reported
+        # totalTokenCount per completed attempt in each (condition, wording)
+        # cell, then averaged over cells that contain at least one deterministic
+        # pass. Cells with no passing attempt are dropped, and a cell counts
+        # once however many passes it had, so this is not pooled tokens per pass.
         arm_cell_tokens[arm] = [mean(v) for v in cell_buckets.values() if v]
 
         for cond in conditions:
@@ -741,7 +758,16 @@ def summarize_checkpoint2_bc(run_dir, review_labels=None, *, review_csv=None):
         }
 
     factorial_effects = {
-        "metric": "tokens_per_deterministic_pass_cell_mean",
+        "metric": "total_tokens_per_completed_attempt_in_det_pass_cells",
+        "metric_definition": (
+            "Per arm: mean over the (condition, wording) cells that contain at "
+            "least one deterministic v2 pass of the mean provider-reported "
+            "totalTokenCount per completed attempt in that cell; cells without "
+            "a passing attempt are omitted and each cell contributes equally. "
+            "Not tokens per passing attempt: arms[].tokens_per_deterministic_pass "
+            "(total tokens / pass count, pooled) is a different quantity and "
+            "does not reproduce these estimates."
+        ),
         "length_effect": _bootstrap_interval(
             lambda m: 0.5 * (m["B"] + m["CL"]) - 0.5 * (m["BL"] + m["C"]),
             ("B", "BL", "C", "CL"),
