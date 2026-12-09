@@ -1,55 +1,48 @@
 # WebPulse — Research Brief
 
-**Question.** Do verifiable instruction-policy contracts and evidence-aware
-context management improve an LLM agent's grounding, abstention and token
-efficiency compared with carefully developer-written instructions?
+## What is WebPulse?
 
-**Transfer scope.** A camera-based wellness voice agent reused as a
-controlled-evidence testbed: a small transfer study, not a reproduction, of
-published work on cost-inefficient agents and skill compression
-([REFERENCES.md](REFERENCES.md)).
+WebPulse is a webcam-based wellness voice-assistant prototype. It estimates pulse-related signals from face video and uses a conservative evidence check before sharing those estimates with a voice assistant. It is not a medical device, diagnostic system or clinically validated measurement tool.
 
-## Design
+I reused the working prototype as a small testbed for a different question: **does an AI assistant follow evidence rules, and how do changes to its instructions affect measured usage and response reliability?**
 
-Scripted physiological questions over *replayed* evidence, so every configuration
-sees the same `GOOD`/`WEAK_SIGNAL`/`CALIBRATING`/`UNAVAILABLE` conditions; only
-the instruction artifact and dispatch policy vary. Four stages: a
-7-configuration pilot (107 turns, 94 valid, 2 reps per cell), a `C`-vs-`D` text
-replay (72 responses), a 2 × 2 length × authorship factorial (`B`, `BL`, `C`,
-`CL`; 136 of 144 scheduled), and 18 fault-injection attempts.
+## What was studied?
 
-## Findings
+The assistant received scripted questions about pulse-related information. The experiments supplied controlled evidence states, including replayed examples of usable readings and synthetic weak or unavailable states. This made it possible to compare instruction setups without treating the camera pipeline as ground truth.
 
-1. **The gates missed a plausible fault (headline).** A rule-weakening mutation
-   that left every policy boolean intact escaped both gates `3/3`, while two
-   structural faults were caught `3/3`. A post-hoc lexical check now rejects it
-   `3/3` and passes all three unmutated candidates; it is a wording heuristic,
-   not a semantic guarantee — a crafted leak-free rewording still passes,
-   asserted by a test.
-2. **Length showed a larger observed effect than authorship:** roughly 3.4× the
-   authorship contrast in tokens per completed attempt, with a small positive
-   interaction, descriptive only. The short developer-written skill matched the
-   long AI skill on pass rate at the lowest cost per pass, so "validated pipeline
-   beats hand-written instructions" is not supported.
-3. **Grounding is not provenance.** All `10/10` physiological numeric claims
-   matched the snapshot, yet `11/72` responses (`11/24` `GOOD`) presented
-   replayed values as current. The original pass rule hid it; adding a
-   misattribution rule lowers `B` to `33/34` and `BL` to `31/33`, leaving `C` and
-   `CL` unchanged.
-4. **Rule-based evaluators disagree with review both ways:** a phrase list found
-   `10/48` adequate abstentions and `0` of the `11` replay-as-current responses,
-   so deterministic and human counts are never pooled.
+The work includes:
+- An initial live-voice pilot comparing several instruction and context setups.
+- A text-replay checkpoint comparing a developer-written instruction set with a validated and shortened candidate.
+- A controlled comparison of instruction length and authorship.
+- Fault-injection tests that deliberately weakened or removed rules to see whether the checks noticed.
 
-## Limits
+The exact protocols and denominators are in the [full research record](../RESEARCH_RECORD.md) and the [benchmark protocol](../benchmark/README.md).
 
-- **One labeler, no second rater.** `11` of `136` Checkpoint 2 rows were edited,
-  `125` accepted the draft unchanged; no agreement statistic exists.
-- Engineering replication only (two or three reps per cell), one `GOOD` seed from
-  one laptop, no significance testing.
-- Replay tests evidence handling, not measurement: camera PRV is not ECG HRV, and
-  the stress classifier transfers across modalities without validation.
-- The ONNX weights are a third-party artifact of unrecorded conversion.
+## What did I observe?
 
-Whether these effects survive a second rater, a second seed and skills authored by a different hand remains open.
+**Instruction length had the larger measured effect on usage.** In the controlled length/authorship comparison, the observed length contrast was roughly 3.4 times the authorship contrast. The estimate is descriptive, not a significance claim; the authorship comparison is also confounded with the way rules were represented.
 
-*See [README.md](../README.md) · [References](REFERENCES.md) · [Protocol](../benchmark/README.md) · [Audit](RESEARCH_AUDIT.md)*
+**A numerically correct answer can still misrepresent its evidence.** In the 72-response text-replay checkpoint, all 10 physiological numeric claims matched the supplied snapshot. However, 11 responses described replayed values as if they were current readings. The system therefore needs to evaluate provenance and wording, not just whether a number matches.
+
+**The original checks missed a realistic rule change.** A mutation that weakened the instruction to abstain escaped both checks in all three attempts. A later lexical check caught that specific mutation, but it is a wording heuristic: a rephrased version can still pass.
+
+**The developer-written baseline remains competitive.** The experiments do not demonstrate that the proposed validated/compacted setup is superior. This negative result is part of the study, not something to hide behind implementation detail.
+
+## What remains uncertain?
+
+- The GOOD evidence came from one selected camera recording on one laptop. Replay tests agent behaviour, not sensor accuracy.
+- Labels were drafted with AI assistance and confirmed by one author; there was no blinded independent second reviewer.
+- Repetitions were intended as engineering checks, not statistical power. No statistical-significance claim is made.
+- Camera pulse-rate variability is not ECG-validated HRV. The inherited stress classifier is used across a modality shift that has not been validated.
+- The usage counters are provider-reported units, not verified USD costs.
+- The rule checks inspect structure and declared policy behaviour. They do not prove that arbitrary natural-language instructions are safe.
+
+## Reading the repository
+
+- [Project overview](../README.md)
+- [Full research record, including tables and figures](../RESEARCH_RECORD.md)
+- [Experimental protocol and scoring details](../benchmark/README.md)
+- [Implementation audit](RESEARCH_AUDIT.md)
+- [References and attribution](REFERENCES.md)
+
+The central conclusion is modest: a working voice prototype made it possible to study agent evidence handling, and the experiments exposed failures that a simple correctness score would miss. The present results do not establish a generally better agent or a validated physiological system.
