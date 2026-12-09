@@ -309,7 +309,7 @@ The protocol and analyzer were committed before collection in
 
 - Machine-readable summary: `benchmark/ablation_summary.csv`.
 - Turn-level review labels: `benchmark/review_labels.csv`.
-- Aggregate results and limitations: root [README.md](../README.md#results).
+- Aggregate results and limitations: root [README.md](../RESEARCH_RECORD.md#4-key-experimental-findings).
 
 Raw session JSONs contain speech transcripts and remain private. Public
 analysis uses the labels and aggregate CSV; regenerating the summary requires
