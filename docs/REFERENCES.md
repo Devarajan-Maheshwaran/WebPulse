@@ -1,3 +1,5 @@
+> **Reader's guide:** this bibliography records sources and attribution, including what each cited work does *not* establish for WebPulse. For the project itself, start with the [root README](../README.md); for the study in plain language, see the [research brief](RESEARCH_BRIEF.md); for the complete results and claim boundaries, see the [research record](../RESEARCH_RECORD.md).
+
 # References and attribution
 
 This file is the bibliography of record for WebPulse. The root
