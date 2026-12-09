@@ -8,7 +8,7 @@ I first built the working prototype as a wellness-oriented voice interface. I th
 
 > **Start with the [research brief](docs/RESEARCH_BRIEF.md).** It gives the question, the experiment in plain language, the main observations and the limits. The [full research record](RESEARCH_RECORD.md) contains the detailed protocols, tables and analysis.
 
-**Project links:** [Research brief](docs/RESEARCH_BRIEF.md) · [Experimental results](RESEARCH_RECORD.md#4-key-experimental-findings) · [Implementation and reproduction](RESEARCH_RECORD.md#6-implementation) · [Research audit](docs/RESEARCH_AUDIT.md) · [Experiment protocol](benchmark/README.md) · [References](docs/REFERENCES.md)
+**Project links:** [Research brief](docs/RESEARCH_BRIEF.md) · [Experimental results](RESEARCH_RECORD.md) · [Implementation and reproduction](RESEARCH_RECORD.md) · [Research audit](docs/RESEARCH_AUDIT.md) · [Experiment protocol](benchmark/README.md) · [References](docs/REFERENCES.md)
 
 ## What the prototype does
 
