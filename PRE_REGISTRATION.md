@@ -1,3 +1,5 @@
+> **Protocol record:** this file is the pre-registration for the `checkpoint2_bc` comparison. It records the question, planned design, predictions and declared limitations before collection, plus later amendments. It is not the current result summary; see the [research record](RESEARCH_RECORD.md) for observed outcomes and the [benchmark protocol](benchmark/README.md) for execution details.
+
 # Pre-registration — checkpoint2_bc
 
 Committed before data collection. Git commit: `daa77878084a2421937a781e535000ebe4975622` · Date: `2026-12-07T17:29:37Z` · Seed: 20261207
