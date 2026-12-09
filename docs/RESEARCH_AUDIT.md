@@ -1,3 +1,5 @@
+> **Reader's guide:** this is the dated implementation and verification history, not the project overview. Start with the [root README](../README.md) and the [plain-language research brief](RESEARCH_BRIEF.md). The [research record](../RESEARCH_RECORD.md) is the place to read the experiment results and their interpretation. Older entries below are preserved as historical records; use the dates and scope notes when interpreting them.
+
 # WebPulse research implementation audit
 
 Status: merged into `main` through PR #6 (`bcf33c5`). The 2026-11-30 Phase 1
