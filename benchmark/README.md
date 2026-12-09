@@ -1,3 +1,5 @@
+> **Reader's guide:** this is the experiment protocol and reproduction manual, not the project introduction. For the project in plain language, read the [root README](../README.md) and [research brief](../docs/RESEARCH_BRIEF.md). For results and interpretation, read the [research record](../RESEARCH_RECORD.md). The pilot, Checkpoint 1 and later follow-ups are separate studies; their schedules, denominators and review procedures must not be pooled.
+
 # WebPulse agent research experiments
 
 This directory holds the protocol, the analyzers and the exported labels for two
