@@ -1,3 +1,5 @@
+> **Implementation note:** this file documents the checked-in candidate instruction files used in the study. They are offline artifacts, not proof of autonomous skill generation. For the project overview, see the [root README](../README.md); for the study outcome, see the [research record](../../RESEARCH_RECORD.md) and [research brief](../../docs/RESEARCH_BRIEF.md).
+
 # Offline skill candidates
 
 This directory stores the checked-in candidate skills used as **controlled,
