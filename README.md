@@ -24,11 +24,11 @@ This is an engineering gate, not proof that a reading is physiologically accurat
 
 The experiments use scripted questions and controlled, replayed sensor evidence so that different instruction setups can be compared. They examine instruction length, who authored the reusable instructions, whether simple checks catch weakened rules, and whether the assistant describes old evidence as current.
 
-The main observations are deliberately mixed:
+The observations are deliberately mixed:
 
-- **Longer instructions cost more in the measured comparison.** The observed length contrast was about 3.4 times the authorship contrast. This is descriptive, and authorship is also confounded with how the rules were represented.
-- **Correct numbers do not guarantee honest use of evidence.** In the text-replay checkpoint, all 10 physiological numeric claims matched the supplied snapshot, but 11 of 72 responses still described replayed values as current.
-- **The original rule checks missed a weakened abstention rule.** The fault escaped both checks in all three attempts. A later wording-based check caught the tested mutation, but a carefully reworded version can still get through.
+- **Longer instructions used more tokens than shorter ones.** The observed length effect was larger than the authorship effect, although the comparison cannot separate authorship from the way the rules were written.
+- **Correct numbers do not guarantee honest use of evidence.** In the text-replay checkpoint, some responses described replayed values as current even when their numbers matched the supplied snapshot. The detailed review found this in 11 of 72 responses.
+- **The original rule checks missed a weakened abstention rule.** A later wording-based check caught the tested change, but a carefully reworded version can still get through.
 - **The developer-written baseline remains competitive.** These experiments do not establish that the proposed setup is better.
 
 These are observations from small engineering studies, not claims of general agent improvement. The detailed denominators, run histories and scoring rules are in the [research record](RESEARCH_RECORD.md).
